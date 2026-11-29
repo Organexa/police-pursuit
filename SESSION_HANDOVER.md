@@ -23,6 +23,7 @@ Everything is built in code at runtime (no scene edits). `Core/GameManager.cs` o
   - `a00b9b7` HUD polish: no repeated "Car %" text; bars 18 high with 14 px outlined labels.
   - `2d68bfe` milestone 3: `Gameplay/PlayerStateMachine.cs` (the master prompt's 10 player states and their allowed changes), exposed as `OpenWorld.States`; on foot, getting in/out, combat, arrest, busts and mission ends all go through it; you can't get in mid-strike.
   - `5bb56fc` milestone 4 without a phone: motion blur is a setting (Settings > Controls layout, off by default, only on High/Ultra); Ultra preset (4x MSAA, 20 cars/pedestrians, never auto-picked); props and parked police cars are LOD groups (`-lod1` copies from `tools/game_mesh.py`, culled below 1.2% of screen height).
+  - `fccb666` milestone 6, Mission 2 "Downtown Pursuit" (both sides) on a mission framework: `Mission` is a base class (stages, time limit, queued lines, checkpoint retry, reward); Mission 1 is `PrisonBreak`; `DowntownPursuit.cs`; menu "Missions" list (Mission 2 opens after a Mission 1 win); "From checkpoint" on the result screen. Pushed untested locally (Unity licence missing on this PC: "No valid Unity Editor license found", no Unity Hub installed) at the user's word; CI found two order-dependent tests (`040b16a`) and a real bug: pedestrians walking anticlockwise froze at outer corners (`009c516`). CI green on `009c516` (EditMode 51/51, PlayMode 69/69); emulator autotest 15/15, all 11 screenshots fine (the autotest starts Mission 1 only, not Mission 2 or the list).
   - Autotest flake: after a cold emulator boot Android's "System UI isn't responding" dialog blocked the first run; a rerun passed. `tools/android_autotest.py` could dismiss it (not done).
 - Admin panel redesign from another session was merged by the user (PR #7, `a1b14d9`).
 - Separate projects with their own sessions, not in this repo: `C:\Organexa-Business-Suite` (InvoicePro, CleanQuote) and `C:\trypost` (TryPost: waits for the user to restart Windows after the WSL2 install, then Docker Desktop).
@@ -72,6 +73,6 @@ Working through `docs/GAP-ANALYSIS.md` milestones in order (the user said "go in
 1. Milestone 4, phone part: real frame rates/profiler on the user's phone over USB, or Firebase Test Lab (account set up by the user).
 2. The user still has to try Settings > Controls layout (hand, button size, motion blur) on the phone; the autotest doesn't open Settings.
 3. Milestone 5 (animations): waits on the user's character-pack decision.
-4. Milestone 6 (Mission 2, Downtown Pursuit) and 7 (`DECISIONS.md`, `TEST-REPORT.md`): no blockers.
+4. Milestone 6 done (Mission 2; play it on the phone: Missions > Downtown Pursuit, both sides). Milestone 7 (`DECISIONS.md`, `TEST-REPORT.md`): no blockers. Local scratch tests need the Unity licence back (install Unity Hub, sign in).
 5. Optional: dismiss the "System UI isn't responding" dialog in `tools/android_autotest.py`.
 Open questions that are the user's: character art and animations; open-world scores on the leaderboard (needs a server rule); committing `docs/GAP-ANALYSIS.md`.
