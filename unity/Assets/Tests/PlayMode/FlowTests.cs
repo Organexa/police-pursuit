@@ -2766,6 +2766,10 @@ public class FlowTests
         Assert.IsNotNull(GameObject.Find("Intro"));
         yield return null;
         Assert.AreEqual(1f, GameObject.Find("Intro").GetComponent<CanvasGroup>().alpha, "the intro is visible, not see-through");
+        // What the device autotest waits for before its splash screenshot: the splash has faded in.
+        while (ui.Intro == PolicePursuit.UI.GameUI.IntroPhase.Splash && ui.PhaseTime < PolicePursuit.UI.GameUI.FadeFor + 0.1f) yield return null;
+        Assert.AreEqual(PolicePursuit.UI.GameUI.IntroPhase.Splash, ui.Intro);
+        Assert.AreEqual(1f, GameObject.Find("Splash").GetComponent<CanvasGroup>().alpha, 0.01f, "the splash has faded in");
         var seen = new System.Collections.Generic.HashSet<PolicePursuit.UI.GameUI.IntroPhase>();
         for (float t = 0; t < 10 && ui.Intro != PolicePursuit.UI.GameUI.IntroPhase.Done; t += Time.unscaledDeltaTime)
         {

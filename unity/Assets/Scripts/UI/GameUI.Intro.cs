@@ -18,6 +18,8 @@ namespace PolicePursuit.UI
         public const float SplashFor = 1.6f, LogoFor = 1.4f, FadeFor = 0.25f;
         // Stops the intro's clock (the device autotest holds it while a slow emulator screenshot is taken).
         public bool HoldIntro { get; set; }
+        // How long the current screen has shown on the intro's own clock (it fades in over FadeFor).
+        public float PhaseTime { get; private set; }
 
         GameObject intro, splashGroup, logoGroup, loadGroup;
         RectTransform sweep, loadFill;
@@ -96,6 +98,7 @@ namespace PolicePursuit.UI
             if (fade == null) fade = group.AddComponent<CanvasGroup>(); // not ??: Unity's missing components are not plain null
             for (float t = 0; t < seconds && !skipIntro; t += HoldIntro ? 0 : Time.unscaledDeltaTime)
             {
+                PhaseTime = t;
                 fade.alpha = Style.ReducedMotion ? 1 : Mathf.Clamp01(Mathf.Min(t, seconds - t) / FadeFor); // in and out
                 if (phase == IntroPhase.Splash && !Style.ReducedMotion)
                     sweep.anchoredPosition = new Vector2(Mathf.Lerp(-360, 360, t / seconds), 10);
