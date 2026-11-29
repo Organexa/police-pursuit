@@ -628,6 +628,22 @@ public class CoreTests
     }
 
     [Test]
+    public void RpmIdlesClimbsInEachGearAndDropsAtTheChange()
+    {
+        float top = VehicleController.TopSpeed;
+        Assert.AreEqual(Sound.IdleRpm, Sound.Rpm(0, top), 1, "idle when standing");
+        float change = Sound.GearTops[0] * top; // first to second
+        Assert.Greater(Sound.Rpm(change - 0.5f, top), Sound.Rpm(change * 0.5f, top), "climbs through a gear");
+        Assert.Greater(Sound.Rpm(change - 0.1f, top), 6000, "near the red line before the change");
+        Assert.Less(Sound.Rpm(change + 0.2f, top), 2000, "drops after it");
+        Assert.LessOrEqual(Sound.Rpm(top * 1.2f, top), Sound.RedlineRpm, "never past the red line, even on nitro");
+        Assert.AreEqual("R", PolicePursuit.UI.GameUI.GearLabel(-3, -1));
+        Assert.AreEqual("N", PolicePursuit.UI.GameUI.GearLabel(0, 0));
+        Assert.AreEqual("1", PolicePursuit.UI.GameUI.GearLabel(0, 1), "pulling away in first");
+        Assert.AreEqual("5", PolicePursuit.UI.GameUI.GearLabel(top, 1));
+    }
+
+    [Test]
     public void EngineChangesGearAndThePitchDropsAtEachChange()
     {
         float top = VehicleController.TopSpeed;

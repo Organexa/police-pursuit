@@ -19,6 +19,7 @@ namespace PolicePursuit.Gameplay
         public float Pedal { get; set; }    // +1 gas, -1 brake then reverse
         public bool Handbrake { get; set; }
         public float SpeedLimit { get; set; } = TopSpeed; // AI cars get less, so they never out-drive the player
+        public float TorqueScale { get; set; } = 1; // above 1 while the player's nitro burns
 
         WheelCollider[] wheels; // front left, front right, rear left, rear right
         float stuckTime;
@@ -182,7 +183,7 @@ namespace PolicePursuit.Gameplay
             float pedal = Mathf.Clamp(Pedal, -1, 1);
             // Brake while rolling forward; once nearly stopped the same pedal reverses (and gas brakes a reversing car).
             bool braking = (pedal < 0 && speed > 1) || (pedal > 0 && speed < -1);
-            float drive = braking || Wrecked ? 0 : pedal * MaxTorque * (1 - t); // torque fades towards top speed
+            float drive = braking || Wrecked ? 0 : pedal * MaxTorque * TorqueScale * (1 - t); // torque fades towards top speed
             if (pedal < 0 && !braking) drive *= 0.5f; // slower in reverse
             drive *= TractionControl(drive, Time.fixedDeltaTime);
             float brake = braking ? BrakeTorque * Mathf.Abs(pedal) : 0;

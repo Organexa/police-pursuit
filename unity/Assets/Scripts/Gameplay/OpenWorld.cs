@@ -64,6 +64,28 @@ namespace PolicePursuit.Gameplay
         float heliOverheadFor, nextHeliDrop = HeliDropFirst;
         public bool Punctured { get; private set; } // tyres blown on a spike strip: half speed until you start over
 
+        // Nitro (GUI milestone G1, master prompt section 7): hold NITRO with the gas down for more torque and a higher top
+        // speed. A full bottle burns for NitroFor seconds and refills in NitroRefill (once let go); no boost on blown tyres or a wrecked
+        // car. The police still top out below your normal top speed.
+        public const float NitroFor = 4, NitroRefill = 20, NitroTorque = 1.6f, NitroTop = 1.2f;
+        public float Nitro { get; private set; } = 1; // 0..1
+        public bool NitroHeld { get; set; } // set each frame by the NITRO button or a test
+        public bool Boosting { get; private set; }
+
+        void TickNitro(float dt)
+        {
+            Boosting = NitroHeld && Nitro > 0 && !OnFoot && !Punctured && !Car.Wrecked && Car.Pedal > 0;
+            // Refills only once NITRO is let go: held on an empty bottle, it would otherwise burn every other frame.
+            Nitro = Boosting ? Mathf.Max(0, Nitro - dt / NitroFor) : NitroHeld ? Nitro : Mathf.Min(1, Nitro + dt / NitroRefill);
+            Car.TorqueScale = Boosting ? NitroTorque : 1;
+            Car.SpeedLimit = VehicleController.TopSpeed * (Punctured ? SpikeStrip.PuncturedScale : Boosting ? NitroTop : 1);
+        }
+
+        // Driving camera: chase, far chase, bonnet.
+        public enum View { Chase, Far, Bonnet }
+        public View CameraView { get; private set; }
+        public void CycleCamera() => CameraView = (View)(((int)CameraView + 1) % 3);
+
         // Wanted level while the police are after you: 1 star, one more every 30 s (the endless run's rule), up to 5.
         // Out of sight and over 80 m from every police car (and out of the searchlight) for 10 s: back to 1.
         public const float LoseRange = 80, LoseAfter = 10;
@@ -557,6 +579,9 @@ namespace PolicePursuit.Gameplay
             nextHeliDrop = HeliDropFirst;
             Punctured = false;
             Car.SpeedLimit = VehicleController.TopSpeed;
+            Car.TorqueScale = 1;
+            Nitro = 1;
+            Boosting = NitroHeld = false;
             ChaseTime = loseTime = 0;
             Heli.Leave();
             Dog.Recall();
@@ -761,10 +786,16 @@ namespace PolicePursuit.Gameplay
             else
             {
                 var t = Car.transform;
-                var back = Vector3.ProjectOnPlane(t.forward, Vector3.up).normalized;
-                float distance = 7 + Car.SpeedKmh * 0.02f; // pulls back a little with speed
+                var ahead = Vector3.ProjectOnPlane(t.forward, Vector3.up).normalized;
+                if (CameraView == View.Bonnet) // nothing can come between, so no wall check
+                {
+                    look = t.position + ahead * 25 + Vector3.up * 1.1f;
+                    return t.position + ahead * 0.4f + Vector3.up * 1.35f;
+                }
+                float far = CameraView == View.Far ? 1.7f : 1;
+                float distance = (7 + Car.SpeedKmh * 0.02f) * far; // pulls back a little with speed
                 look = t.position + Vector3.up * 1.2f;
-                goal = t.position - back * distance + Vector3.up * 3.2f;
+                goal = t.position - ahead * distance + Vector3.up * 3.2f * far;
             }
             // Keep the camera out of buildings: stop just in front of whatever is between it and the player.
             if (Physics.Linecast(look, goal, out var hit)) goal = hit.point + hit.normal * 0.3f;
@@ -785,6 +816,7 @@ namespace PolicePursuit.Gameplay
         {
             if (Car == null) return;
             TickArrest(Time.deltaTime);
+            TickNitro(Time.deltaTime); // after the UI and tests have set NitroHeld and the pedal this frame
             if (Mission != null)
             {
                 Mission.Tick(this, Time.deltaTime);

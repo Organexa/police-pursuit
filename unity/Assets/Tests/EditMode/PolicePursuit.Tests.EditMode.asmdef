@@ -1,6 +1,6 @@
 {
     "name": "PolicePursuit.Tests.EditMode",
-    "references": ["PolicePursuit.Runtime", "UnityEngine.TestRunner", "UnityEditor.TestRunner"],
+    "references": ["PolicePursuit.Runtime", "UnityEngine.TestRunner", "UnityEditor.TestRunner", "Unity.TextMeshPro"],
     "includePlatforms": ["Editor"],
     "overrideReferences": true,
     "precompiledReferences": ["nunit.framework.dll"],

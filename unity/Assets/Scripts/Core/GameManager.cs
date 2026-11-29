@@ -124,9 +124,14 @@ namespace PolicePursuit.Core
 
         void Update()
         {
-            if (State == GameState.FreeRoam || State == GameState.MissionResult)
+            if (State == GameState.MissionResult)
             {
                 if (KeyInput.BackPressed()) ToMenu();
+                return;
+            }
+            if (State == GameState.FreeRoam)
+            {
+                if (KeyInput.BackPressed()) Pause();
                 return;
             }
             if (KeyInput.BackPressed()) TogglePause();
@@ -274,9 +279,13 @@ namespace PolicePursuit.Core
             SetState(GameState.Menu);
         }
 
+        // The endless run and the open world (free roam or a mission) both pause; Resume goes back to the one paused.
+        public GameState PausedFrom { get; private set; } = GameState.Run;
+
         public void Pause()
         {
-            if (State != GameState.Run) return;
+            if (State != GameState.Run && State != GameState.FreeRoam) return;
+            PausedFrom = State;
             SetFrozen(true);
             SetState(GameState.Pause);
         }
@@ -285,13 +294,23 @@ namespace PolicePursuit.Core
         {
             if (State != GameState.Pause) return;
             SetFrozen(false);
-            SetState(GameState.Run);
+            SetState(PausedFrom);
         }
 
         public void TogglePause()
         {
-            if (State == GameState.Run) Pause();
+            if (State == GameState.Run || State == GameState.FreeRoam) Pause();
             else if (State == GameState.Pause) Resume();
+        }
+
+        // The pause menu's Restart: a fresh run, or a fresh attempt at the open world or mission that was paused.
+        public void RestartFromPause()
+        {
+            if (State != GameState.Pause) return;
+            if (PausedFrom != GameState.FreeRoam) { Restart(); return; }
+            SetFrozen(false);
+            World.Restart();
+            SetState(GameState.FreeRoam);
         }
 
         public void CyclePreset()

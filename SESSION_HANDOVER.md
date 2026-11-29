@@ -68,11 +68,17 @@ android-check builds a `debug-apk` artifact (kept 3 days) on every push to `feat
 ## Key decisions
 Open world is a separate mode beside the endless run · placeholder art until the user buys character/animation packs (or ComfyUI props stand in) · fairness rules: AI never faster than the player, strips/roadblocks always leave a way through, civilians and dogs cannot be hurt · keyboard keys exist for editor testing · `com.unity.modules.vehicles` and `.particlesystem` added to the manifest.
 
+## GUI work (from 2026-11-29)
+- Master prompt: `docs/GUI-MASTER-PROMPT.md` (copy of the Desktop file `# POLICE PURSUIT 3D — UNITY 6 PREMI.txt`, which ends inside section 17). GUI decisions and milestones G1–G5: `docs/DECISIONS.md` (GUI section). Asset list: `docs/ASSET-MANIFEST.md`.
+- **G1 built, tested on the scratch copy (EditMode 52/52, PlayMode 74/74), not committed yet:** `UI/Style.cs` (palette, metal and fade sprites made in code, ButtonFx press animation, ScreenFade, LightFlash), all text on TextMeshPro (`Editor/TextSetup.cs` imports TMP essentials and makes dynamic SDF fonts on load; gitignored), new main menu, pause menu for every mode (`GameManager.PausedFrom`, `RestartFromPause`), driving dashboard (speed, gear, RPM lamps via `Sound.Rpm`, nitro bar), NITRO button (`OpenWorld.Nitro`, Shift on a keyboard), CAM button (`OpenWorld.CameraView`: chase, far, bonnet; C key), POLICE MODE / ESCAPE MODE (missions list for one side).
+- Screenshots in batch mode: `WaitForEndOfFrame` never fires; render `Camera.main` into a RenderTexture with the canvas switched to Screen Space Camera, save raw bytes and convert with `C:\ComfyUI\venv\Scripts\python.exe` (PIL); the project has no image-encoding module. A scratch-only probe did this (not committed).
+- Unity's licence works again (Unity Hub installed and signed in, 2026-11-29).
+
 ## Exact next steps
 Working through `docs/GAP-ANALYSIS.md` milestones in order (the user said "go in that order"). Milestones 1–3 are done; 4 is done except the phone part. Ask the user which to take next; don't start one unasked.
 1. Milestone 4, phone part: real frame rates/profiler on the user's phone over USB, or Firebase Test Lab (account set up by the user).
 2. The user still has to try Settings > Controls layout (hand, button size, motion blur) on the phone; the autotest doesn't open Settings.
 3. Milestone 5 (animations): waits on the user's character-pack decision.
-4. Milestones 6 and 7 done: Mission 2 (play it on the phone: `docs/PHONE-CHECK.md` round 6); `docs/DECISIONS.md` and `docs/TEST-REPORT.md` written 2026-11-29 (keep both current after each milestone). Local scratch tests need the Unity licence back (install Unity Hub, sign in).
+4. Milestones 6 and 7 done: Mission 2 (play it on the phone: `docs/PHONE-CHECK.md` round 6); `docs/DECISIONS.md` and `docs/TEST-REPORT.md` written 2026-11-29 (keep both current after each milestone). Local scratch tests work again.
 5. Optional: dismiss the "System UI isn't responding" dialog in `tools/android_autotest.py`.
 Open questions that are the user's: character art and animations; open-world scores on the leaderboard (needs a server rule); committing `docs/GAP-ANALYSIS.md`.

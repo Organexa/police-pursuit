@@ -684,7 +684,7 @@ public class FlowTests
         var ui = Object.FindFirstObjectByType<PolicePursuit.UI.GameUI>();
         ui.OpenMissions();
         var buttons = GameObject.Find("Missions").GetComponentsInChildren<UnityEngine.UI.Button>();
-        var two = System.Array.Find(buttons, b => b.GetComponentInChildren<UnityEngine.UI.Text>().text.StartsWith("2  DOWNTOWN PURSUIT"));
+        var two = System.Array.Find(buttons, b => b.GetComponentInChildren<TMPro.TMP_Text>().text.StartsWith("2  DOWNTOWN PURSUIT"));
         Assert.IsNotNull(two);
         Assert.IsFalse(two.interactable, "locked before Mission 1 is won");
 
@@ -693,7 +693,7 @@ public class FlowTests
         ui.OpenMissions();
         Assert.IsTrue(two.interactable);
         ui.OpenMission(PolicePursuit.Gameplay.DowntownPursuit.MissionId);
-        var intro = GameObject.Find("Mission intro").GetComponentsInChildren<UnityEngine.UI.Text>();
+        var intro = GameObject.Find("Mission intro").GetComponentsInChildren<TMPro.TMP_Text>();
         Assert.IsTrue(System.Array.Exists(intro, x => x.text == "DOWNTOWN PURSUIT"));
         Assert.IsTrue(System.Array.Exists(intro, x => x.text == "Play as Robber"));
     }
@@ -2349,6 +2349,158 @@ public class FlowTests
         Assert.AreEqual(8, strip, "a dumpster or barrier in each free spot by the wall");
         Assert.AreEqual(4, benches, "benches in the park");
         Assert.AreEqual(4, hydrants, "hydrants by the buildings");
+    }
+
+    // GUI G1: nitro is real gameplay (master prompt: no fake HUD values).
+    [UnityTest]
+    public IEnumerator NitroBoostsDrainsAndRefills()
+    {
+        yield return null;
+        var game = GameManager.Instance;
+        game.ToMenu();
+        game.StartFreeRoam();
+        var world = game.World;
+        world.Police.Target = null;
+        var car = world.Car;
+        float top = PolicePursuit.Gameplay.VehicleController.TopSpeed;
+        Assert.AreEqual(1f, world.Nitro, "a fresh start has a full bottle");
+
+        for (float t = 0; t < 1; t += Time.deltaTime) { car.Pedal = 1; world.NitroHeld = true; yield return null; }
+        Assert.IsTrue(world.Boosting, "gas and NITRO held: boosting");
+        Assert.AreEqual(PolicePursuit.Gameplay.OpenWorld.NitroTorque, car.TorqueScale);
+        Assert.AreEqual(top * PolicePursuit.Gameplay.OpenWorld.NitroTop, car.SpeedLimit, 0.01f, "a higher top speed while it burns");
+        Assert.Less(world.Nitro, 0.9f, "the bottle drains");
+
+        for (float t = 0; t < PolicePursuit.Gameplay.OpenWorld.NitroFor + 1 && world.Nitro > 0; t += Time.deltaTime)
+        { car.Pedal = 1; world.NitroHeld = true; yield return null; }
+        car.Pedal = 1;
+        world.NitroHeld = true;
+        yield return null;
+        Assert.AreEqual(0f, world.Nitro, "empty after NitroFor seconds, and no refill while still held");
+        Assert.IsFalse(world.Boosting, "no boost on an empty bottle");
+        Assert.AreEqual(top, car.SpeedLimit, 0.01f);
+
+        car.Pedal = 0;
+        world.NitroHeld = false;
+        yield return new WaitForSeconds(1);
+        Assert.Greater(world.Nitro, 0.02f, "refills when not in use");
+        Assert.AreEqual(1f, car.TorqueScale);
+
+        world.Restart();
+        yield return null;
+        Assert.AreEqual(1f, world.Nitro, "a restart fills it again");
+        car.Pedal = 0;
+        world.NitroHeld = true;
+        yield return null;
+        Assert.IsFalse(world.Boosting, "no boost without the gas");
+    }
+
+    // GUI G1: the dashboard shows the car's own speed, gear and engine speed, and only while driving.
+    [UnityTest]
+    public IEnumerator DashboardFollowsTheCar()
+    {
+        yield return null;
+        var game = GameManager.Instance;
+        game.ToMenu();
+        game.StartFreeRoam();
+        var world = game.World;
+        world.Police.Target = null;
+        var ui = Object.FindFirstObjectByType<PolicePursuit.UI.GameUI>();
+        yield return null;
+        Assert.IsTrue(ui.Dashboard.gameObject.activeInHierarchy, "dashboard while driving");
+        Assert.AreEqual("N", ui.DashGear.text, "standing, no gas: neutral");
+
+        yield return Drive(world.Car, 1, 3);
+        world.Car.Pedal = 1;
+        yield return null;
+        Assert.AreEqual(Mathf.RoundToInt(world.Car.SpeedKmh).ToString(), ui.DashSpeed.text);
+        Assert.AreEqual(PolicePursuit.UI.GameUI.GearLabel(world.Car.Speed, 1), ui.DashGear.text);
+        Assert.AreNotEqual("N", ui.DashGear.text);
+        Assert.Greater(ui.RpmLit, 0, "engine speed lamps light up");
+
+        for (float t = 0; t < 6 && world.Car.Speed > 0.5f; t += Time.deltaTime) { world.Car.Pedal = -1; yield return null; }
+        world.Car.Pedal = 0;
+        for (int i = 0; i < 10; i++) yield return null;
+        Assert.IsTrue(world.ExitCar());
+        yield return null;
+        Assert.IsFalse(ui.Dashboard.gameObject.activeInHierarchy, "no dashboard on foot");
+    }
+
+    // GUI G1: the open world pauses like the endless run, and Restart in the pause menu restarts the mission.
+    [UnityTest]
+    public IEnumerator OpenWorldPausesResumesAndRestarts()
+    {
+        yield return null;
+        var game = GameManager.Instance;
+        game.ToMenu();
+        game.StartMission(PolicePursuit.Gameplay.Mission.Role.Police);
+        var world = game.World;
+        var first = world.Mission;
+        yield return new WaitForSeconds(0.5f);
+
+        game.Pause();
+        Assert.AreEqual(GameState.Pause, game.State);
+        Assert.AreEqual(GameState.FreeRoam, game.PausedFrom);
+        Assert.AreEqual(0f, Time.timeScale);
+        Assert.IsNotNull(GameObject.Find("Pause"));
+        yield return null; // the frame it was paused in had already measured its time
+        float clock = first.Elapsed;
+        yield return null;
+        Assert.AreEqual(clock, first.Elapsed, "the mission clock stops");
+
+        game.Resume();
+        Assert.AreEqual(GameState.FreeRoam, game.State);
+        Assert.AreEqual(1f, Time.timeScale);
+        Assert.AreSame(first, world.Mission, "resume carries on the same attempt");
+
+        game.Pause();
+        game.RestartFromPause();
+        Assert.AreEqual(GameState.FreeRoam, game.State);
+        Assert.AreEqual(1f, Time.timeScale);
+        Assert.AreNotSame(first, world.Mission, "restart is a fresh attempt");
+        Assert.AreEqual(0f, world.Mission.Elapsed);
+    }
+
+    [UnityTest]
+    public IEnumerator CameraSwitchCyclesChaseFarAndBonnet()
+    {
+        yield return null;
+        var game = GameManager.Instance;
+        game.ToMenu();
+        game.StartFreeRoam();
+        var world = game.World;
+        world.Police.Target = null;
+        Assert.AreEqual(PolicePursuit.Gameplay.OpenWorld.View.Chase, world.CameraView);
+        world.CycleCamera();
+        Assert.AreEqual(PolicePursuit.Gameplay.OpenWorld.View.Far, world.CameraView);
+        world.CycleCamera();
+        Assert.AreEqual(PolicePursuit.Gameplay.OpenWorld.View.Bonnet, world.CameraView);
+        world.SnapCamera();
+        yield return null;
+        Assert.Less(Vector3.Distance(Camera.main.transform.position, world.Car.transform.position), 2, "the bonnet view sits on the car");
+        world.CycleCamera();
+        Assert.AreEqual(PolicePursuit.Gameplay.OpenWorld.View.Chase, world.CameraView, "and back round to the chase view");
+    }
+
+    [UnityTest]
+    public IEnumerator PoliceAndEscapeModesOfferOneSide()
+    {
+        yield return null;
+        var game = GameManager.Instance;
+        game.ToMenu();
+        var ui = Object.FindFirstObjectByType<PolicePursuit.UI.GameUI>();
+        ui.OpenMissions(PolicePursuit.Gameplay.Mission.Role.Police);
+        ui.OpenMission(PolicePursuit.Gameplay.PrisonBreak.MissionId);
+        Assert.IsNotNull(GameObject.Find("Button Play as Police"));
+        var intro = GameObject.Find("Mission intro").GetComponentsInChildren<TMPro.TMP_Text>();
+        Assert.IsFalse(System.Array.Exists(intro, x => x.text == "Play as Prisoner"), "police mode offers the police side only");
+
+        ui.OpenMissions(PolicePursuit.Gameplay.Mission.Role.Prisoner);
+        ui.OpenMission(PolicePursuit.Gameplay.PrisonBreak.MissionId);
+        Assert.IsNull(GameObject.Find("Button Play as Police"), "escape mode hides the police side");
+        intro = GameObject.Find("Mission intro").GetComponentsInChildren<TMPro.TMP_Text>();
+        Assert.IsTrue(System.Array.Exists(intro, x => x.text == "Play as Prisoner"));
+        game.ToMenu();
     }
 
     [UnityTest]
