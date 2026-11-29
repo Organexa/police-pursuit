@@ -22,6 +22,9 @@ namespace PolicePursuit.Core
         public bool leftHanded;        // open-world controls mirrored: stick on the right, buttons on the left
         public float buttonScale = 1;  // open-world control size, 0.8 to 1.3
         public bool motionBlur;        // off unless turned on: some players get motion sick (High and Ultra only)
+        public int cameraView;         // open-world driving view to start in: 0 chase, 1 far, 2 bonnet (G5)
+        public float lookSensitivity = 1; // on-foot camera drag, 0.5 to 2 (G5)
+        public bool reducedMotion;     // no screen fades, flashing bars, press animations or showroom spin (G5)
 
         // Ads. These stay on this phone (not merged from the cloud).
         public int adConsent; // 0 not asked, 1 allowed, -1 refused

@@ -105,6 +105,15 @@ namespace PolicePursuit.Core
                 if (!saved.tutorialDone) StartTutorial();
             }
             UpdateCheck.Fetch(OnUpdate);
+            // The splash, logo and loading screens (G5) play over a paused game; whatever was started above waits.
+            SetFrozen(true);
+            ui.PlayIntro();
+        }
+
+        // Called when the intro ends: the game underneath goes on, unless it has since been paused or ended a mission.
+        public void EndIntro()
+        {
+            if (State != GameState.Pause && State != GameState.MissionResult) SetFrozen(false);
         }
 
         public void OnUpdate(UpdateLevel level, string message)
@@ -221,18 +230,24 @@ namespace PolicePursuit.Core
         public void StartMission(Mission mission) => EnterWorld(mission);
         public int LastReward { get; private set; }
 
+        // Builds the open-world district once (the boot loading screen does it, so the first visit does not stall).
+        public void PrepareWorld()
+        {
+            if (World != null) return;
+            World = Child<OpenWorld>("OpenWorld");
+            World.MissionEnded += EndMission;
+            World.gameObject.SetActive(State == GameState.FreeRoam);
+        }
+
         void EnterWorld(Mission mission)
         {
             StopAllCoroutines();
             SetFrozen(false);
             ShowEndless(false);
-            if (World == null)
-            {
-                World = Child<OpenWorld>("OpenWorld");
-                World.MissionEnded += EndMission;
-            }
+            PrepareWorld();
             World.gameObject.SetActive(true);
             World.Begin(mission);
+            World.SetCameraView(Settings.cameraView);
             SetState(GameState.FreeRoam);
         }
 
@@ -351,6 +366,7 @@ namespace PolicePursuit.Core
         {
             Settings = s;
             AudioListener.volume = s.soundVolume;
+            UI.Style.ReducedMotion = s.reducedMotion;
             Gameplay.NightLook.SetMotionBlur(s.motionBlur);
         }
 

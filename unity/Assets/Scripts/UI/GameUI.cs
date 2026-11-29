@@ -21,7 +21,7 @@ namespace PolicePursuit.UI
         TMP_FontAsset font;
         GameObject menu, hud, pause, settings, busted, results, skip, garage, board, updateBanner, updateScreen, consent, continueButton, doubleButton, shop, deleteButton, deleteScreen, deleteConfirm;
         RectTransform healthFill;
-        TMP_Text coinsText, distanceText, scoreText, popup, menuText, resultText, presetText, tutorialText,
+        TMP_Text coinsText, distanceText, scoreText, popup, menuText, resultText, tutorialText,
             signInText, boardText, rankText, updateText, continueText, deleteText, signInProblem;
         ScrollRect boardScroll;
         readonly List<(string id, string name, TMP_Text label)> shopRows = new List<(string, string, TMP_Text)>();
@@ -44,9 +44,6 @@ namespace PolicePursuit.UI
             new System.Collections.Generic.List<(RectTransform, Vector2, Vector2)>();
         bool layoutLeft;
         float layoutScale = -1;
-        GameObject layout;
-        TMP_Text handText, blurText;
-        Slider sizeSlider;
         public static float MapScale => MapSize / (2 * Gameplay.OpenWorld.Edge); // pixels per metre
         GameObject driveControls, footControls, camButton;
         HoldButton sprint, jump, fire, block, arrest;
@@ -64,8 +61,6 @@ namespace PolicePursuit.UI
         LookPad look;
         float popupUntil;
         GameState settingsFrom;
-        Slider sound, music, tilt;
-        TMP_Text controlsText, hapticsText;
 
         public void Init(GameManager manager)
         {
@@ -90,6 +85,7 @@ namespace PolicePursuit.UI
             BuildRoamHud(safe);
             BuildScreens(safe);
             BuildMission(safe);
+            BuildIntro(safe); // last: drawn over everything
         }
 
         public void Show(GameState state)
@@ -105,7 +101,6 @@ namespace PolicePursuit.UI
             busted.SetActive(state == GameState.Busted);
             results.SetActive(state == GameState.Results);
             settings.SetActive(false);
-            layout.SetActive(false);
             garage.SetActive(false);
             Showroom.gameObject.SetActive(false); // only drawn while the garage is open
             board.SetActive(false);
@@ -389,7 +384,7 @@ namespace PolicePursuit.UI
                 walker.Move = Vector2.ClampMagnitude(stick.Value + keys, 1);
                 walker.Sprint = sprint.Held || Gameplay.KeyInput.Sprint();
                 if (jump.Held || Gameplay.KeyInput.JumpPressed()) walker.Jump = true;
-                world.LookYaw += look.Yaw;
+                world.LookYaw += look.Yaw * game.Settings.lookSensitivity; // Settings > Camera
                 look.Yaw = 0;
                 if (fire.Held || Gameplay.KeyInput.FireHeld()) world.Shoot();
                 if (Gameplay.KeyInput.ReloadPressed()) world.Gun.Reload();
@@ -460,47 +455,7 @@ namespace PolicePursuit.UI
             Choice(results, "Menu", -126, game.ToMenu);
             doubleButton = Choice(results, "Double coins (ad)", -192, game.DoubleCoins).transform.parent.gameObject;
 
-            settings = Panel(safe, "Settings", Style.Backdrop);
-            Title(settings, "SETTINGS", 185);
-            sound = SliderRow(settings, "Sound", 125, 0, 1, v => Change(s => s.soundVolume = v));
-            music = SliderRow(settings, "Music", 45, 0, 1, v => Change(s => s.musicVolume = v));
-            tilt = SliderRow(settings, "Tilt sensitivity", -35, 0.5f, 2, v => Change(s => s.tiltSensitivity = v));
-            // Right column, 64 apart (8 between buttons): one more row than before, so nothing is pressed by accident.
-            Label(settings.transform, Middle, new Vector2(190, 168), new Vector2(220, 24), 18, TextAnchor.MiddleCenter).text = "Language: English";
-            controlsText = Option("", 128, () => { Change(s => s.tiltControls = !s.tiltControls); UpdateSettingsText(); });
-            hapticsText = Option("", 64, () => { Change(s => s.haptics = !s.haptics); UpdateSettingsText(); });
-            presetText = Option("", 0, () => { game.CyclePreset(); UpdateSettingsText(); });
-            Option("Controls layout", -64, OpenLayout);
-            Option("Replay tutorial", -128, game.StartTutorial);
-            Choice(settings, "Back", -188, CloseSettings);
-
-            layout = Panel(safe, "Layout", Style.Backdrop);
-            Title(layout, "CONTROLS LAYOUT", 185);
-            Label(layout.transform, Middle, new Vector2(0, 130), new Vector2(600, 24), 18, TextAnchor.MiddleCenter).text =
-                "For the open world: on foot and in the car";
-            sizeSlider = SliderRow(layout, "Button size", 60, MinButtonScale, MaxButtonScale, v => Change(s => s.buttonScale = v));
-            handText = MakeButton(layout.transform, "", Middle, new Vector2(190, 40), Button, () =>
-            {
-                Change(s => s.leftHanded = !s.leftHanded);
-                UpdateLayoutText();
-            });
-            blurText = MakeButton(layout.transform, "", Middle, new Vector2(190, -40), Button, () =>
-            {
-                Change(s => s.motionBlur = !s.motionBlur);
-                UpdateLayoutText();
-            });
-            Label(layout.transform, Middle, new Vector2(190, -82), new Vector2(260, 20), 14, TextAnchor.MiddleCenter).text =
-                "High and Ultra graphics only";
-            Choice(layout, "Back", -188, () => { layout.SetActive(false); settings.SetActive(true); });
-            if (Ads.Configured)
-                MakeButton(settings.transform, "Privacy & ads", Middle, new Vector2(-190, -118), Button, ShowConsent);
-            var delete = MakeButton(settings.transform, "Delete my account", Middle, new Vector2(-230, -180), Button,
-                AskDelete).transform.parent.gameObject;
-            delete.GetComponent<Image>().color = Style.Red * 0.75f + Color.black * 0.25f;
-            deleteButton = delete;
-            // Google Play wants the policy reachable from inside the app.
-            MakeButton(settings.transform, "Privacy policy", Middle, new Vector2(230, -180), Button,
-                () => Application.OpenURL("https://organexa.github.io/police-pursuit/privacy.html"));
+            BuildSettings(safe); // GameUI.Settings.cs
 
             BuildGarage(safe);
             BuildBoard(safe);
@@ -722,35 +677,6 @@ namespace PolicePursuit.UI
             if (game.Auth.SignedIn) Leaderboard.FetchRank(game.Auth.Session, text => rankText.text = text);
         }
 
-        void OpenSettings()
-        {
-            settingsFrom = game.State;
-            sound.SetValueWithoutNotify(game.Settings.soundVolume);
-            music.SetValueWithoutNotify(game.Settings.musicVolume);
-            tilt.SetValueWithoutNotify(game.Settings.tiltSensitivity);
-            UpdateSettingsText();
-            menu.SetActive(false);
-            pause.SetActive(false);
-            deleteButton.SetActive(game.Auth.SignedIn);
-            settings.SetActive(true);
-        }
-
-        void CloseSettings() => Show(settingsFrom);
-
-        void OpenLayout()
-        {
-            sizeSlider.SetValueWithoutNotify(game.Settings.buttonScale);
-            UpdateLayoutText();
-            settings.SetActive(false);
-            layout.SetActive(true);
-        }
-
-        void UpdateLayoutText()
-        {
-            handText.text = "Hand: " + (game.Settings.leftHanded ? "Left" : "Right");
-            blurText.text = "Motion blur: " + (game.Settings.motionBlur ? "On" : "Off");
-        }
-
         // Remembers every bottom-anchored open-world control (buttons, stick, ammo count) as built, for ApplyLayout.
         void CollectPads(params Transform[] parents)
         {
@@ -775,13 +701,6 @@ namespace PolicePursuit.UI
             layoutScale = scale;
         }
 
-        void UpdateSettingsText()
-        {
-            controlsText.text = "Controls: " + (game.Settings.tiltControls ? "Tilt" : "Buttons");
-            hapticsText.text = "Haptics: " + (game.Settings.haptics ? "On" : "Off");
-            presetText.text = "Graphics: " + game.Preset;
-        }
-
         // shortcut: writes the file on every slider drag step; save on release if it stutters.
         void Change(System.Action<SaveData> edit)
         {
@@ -791,15 +710,12 @@ namespace PolicePursuit.UI
             game.ApplySettings(s);
         }
 
-        TMP_Text Option(string label, float y, UnityEngine.Events.UnityAction onClick) =>
-            MakeButton(settings.transform, label, Middle, new Vector2(190, y), Button, onClick);
-
         // Label with a slider under it, left column. The 48-high root is the touch target.
-        Slider SliderRow(GameObject panel, string label, float y, float min, float max, UnityEngine.Events.UnityAction<float> onChange)
+        Slider SliderRow(GameObject panel, string label, float y, float min, float max, UnityEngine.Events.UnityAction<float> onChange, float x = -190)
         {
-            Label(panel.transform, Middle, new Vector2(-190, y), new Vector2(320, 24), 18, TextAnchor.MiddleCenter).text = label;
+            Label(panel.transform, Middle, new Vector2(x, y), new Vector2(320, 24), 18, TextAnchor.MiddleCenter).text = label;
 
-            var root = Box(panel.transform, label + " slider", Middle, new Vector2(-190, y - 35), new Vector2(320, 48), Color.clear);
+            var root = Box(panel.transform, label + " slider", Middle, new Vector2(x, y - 35), new Vector2(320, 48), Color.clear);
             var track = Box(root.transform, "Track", Middle, Vector2.zero, new Vector2(320, 12), Style.Steel);
 
             var fillArea = Rect("Fill area", track.transform);

@@ -49,5 +49,15 @@ Each round is one sitting of about 10 minutes. Once every box for a ticket is ti
 - [ ] Robber side: start at the store with the police coming; green pad at the yard, then lose the police, then the green hideout pad.
 - [ ] Dispatch and crew lines appear one after another and are readable.
 
+## Round 7 — New look (GUI G1–G5; build `3781d04` or later)
+- [ ] Start-up: Organexa splash, then the logo, then the loading bar; a tap skips ahead; you land on the menu (or the tutorial on a first run).
+- [ ] Menu: PLAY, POLICE MODE, ESCAPE MODE, MISSIONS, GARAGE; buttons press in and light blue.
+- [ ] Driving: speed, gear and RPM lamps change as you drive; NITRO boosts; CAM switches the view; II pauses.
+- [ ] Missions: objective panel with the clock, dispatch/crew lines on the radio bar, the progress bar; police blue, escape red.
+- [ ] On foot: weapon card, opponent card near the suspect, combo pips, GUARD while blocking.
+- [ ] Mission result screen: complete or failed, reward, missions won, NEXT MISSION after a first win.
+- [ ] Garage: the real car turns on the turntable (drag), zoom, paint, upgrades with coins; locked cars show their price.
+- [ ] Settings: each tab; Reduced motion stops fades and flashing; Driving view and Look sensitivity take effect.
+
 ## Everywhere
 - [x] Frame rate feels smooth; buttons are easy to hit and don't overlap; text is readable (buttons re-spaced in `b437033`, checked on the phone 2026-11-28).

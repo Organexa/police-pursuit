@@ -24,6 +24,9 @@ namespace PolicePursuit.UI
         public static readonly Color Backdrop = new Color(0.031f, 0.047f, 0.078f, 0.96f); // full screens
         public static readonly Color Dim = new Color(0.031f, 0.047f, 0.078f, 0.82f); // over the game
 
+        // Accessibility: no screen fades, flashing light bars, press animations or showroom spin (Settings > Accessibility).
+        public static bool ReducedMotion;
+
         static TMP_FontAsset heading, body;
         static Sprite metal, fade;
 
@@ -118,7 +121,7 @@ namespace PolicePursuit.UI
 
         void Apply()
         {
-            Label.localScale = Vector3.one * Mathf.Lerp(1, PressedScale, t);
+            Label.localScale = Vector3.one * (Style.ReducedMotion ? 1 : Mathf.Lerp(1, PressedScale, t));
             Fill.color = Color.Lerp(idle, Color.Lerp(idle, Style.Blue, 0.55f), t);
             Edge.effectColor = Color.Lerp(Style.Edge, Style.Blue, t);
         }
@@ -133,7 +136,7 @@ namespace PolicePursuit.UI
         void OnEnable()
         {
             if (group == null) group = gameObject.AddComponent<CanvasGroup>();
-            group.alpha = 0;
+            group.alpha = Style.ReducedMotion ? 1 : 0;
         }
 
         void Update()
@@ -157,7 +160,7 @@ namespace PolicePursuit.UI
 
         void Update()
         {
-            float t = Mathf.PingPong(Time.unscaledTime * 2 / Period, 1);
+            float t = Style.ReducedMotion ? 1 : Mathf.PingPong(Time.unscaledTime * 2 / Period, 1); // steady when reduced
             A.color = Color.Lerp(a * 0.3f, a, t);
             B.color = Color.Lerp(b, b * 0.3f, t);
         }

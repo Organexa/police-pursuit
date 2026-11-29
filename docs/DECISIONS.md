@@ -77,6 +77,9 @@ _Last updated: 2026-11-29_
 | 2026-11-29 | The score server allows an engine upgrade's higher top speed: runs send `engine_level`; the rules live in `shared/cars.json` for the game and the server. The server cannot prove the upgrade is owned (as with the car). | Otherwise upgraded runs near the limit would be refused. | you |
 | 2026-11-29 | The new `submit-score` is deployed only after asking you, before any build with upgrades goes to players. | Your choice. | you |
 | 2026-11-29 | No pinch zoom (buttons and mouse wheel) and no accessories in the garage. | Accessories do not exist in the game; buttons cover zoom on every device. | built |
+| 2026-11-29 | The device autotest also opens the garage and takes a screenshot of the showroom, and checks the start-up screens. | The showroom with the real car model can only be seen on a device. | you |
+| 2026-11-29 | G5 start-up: Organexa splash, Police Pursuit logo, then a loading screen whose bar follows real work (the open-world city is built there, so the first visit no longer stalls). The game waits paused underneath; a tap skips ahead; nothing here changes which screen you land on. | Prompt section 5, screens 1–3; no fake progress. | built |
+| 2026-11-29 | G5 settings: one screen with tabs (Graphics, Audio, Controls, Camera, Accessibility, Privacy); new options: default driving view, look sensitivity on foot, reduced motion (no fades, flashing bars, press animations or showroom spin). Language is shown as English only. | Prompt section 5, screens 33–40; the game has no other language yet. | built |
 
 ## Still open (yours to decide)
 

@@ -45,6 +45,10 @@ namespace PolicePursuit.Core
         void OnLog(string message, string stack, LogType type)
         {
             if (type == LogType.Log || type == LogType.Warning || message.StartsWith(Tag)) return;
+#if UNITY_EDITOR
+            // Newer editors' URP logs this once when an extra camera (the garage showroom) first renders; never in a build.
+            if (message.Contains(".urtshader")) return;
+#endif
             errors++;
             Debug.Log($"{Tag} LOGGED {type}: {message.Split('\n')[0]}");
         }
@@ -117,7 +121,15 @@ namespace PolicePursuit.Core
             var game = GameManager.Instance;
             if (!Check("boot", game != null, "the game started")) { Finish(); yield break; }
             Check("app-name", Application.productName == "Police Pursuit", $"'{Application.productName}' by '{Application.companyName}'");
-            yield return new WaitForSecondsRealtime(2);
+
+            // Start-up screens (GUI G5): the splash plays, then the loading screen builds the city and hands over.
+            var startUi = FindAnyObjectByType<UI.GameUI>();
+            if (startUi != null && startUi.Intro != UI.GameUI.IntroPhase.Done) yield return Shot("splash");
+            float introUntil = Time.realtimeSinceStartup + 20;
+            while (startUi != null && startUi.Intro != UI.GameUI.IntroPhase.Done && Time.realtimeSinceStartup < introUntil) yield return null;
+            Check("intro", startUi != null && startUi.Intro == UI.GameUI.IntroPhase.Done && game.World != null, "splash, logo, loading done; city built");
+            game.EndIntro(); // the splash shot may have restored the paused time after the intro had already resumed it
+            yield return new WaitForSecondsRealtime(1);
             yield return Shot("menu");
 
             // Free roam: drive, brake, slide.
@@ -189,6 +201,18 @@ namespace PolicePursuit.Core
             yield return new WaitForSeconds(1);
             Check("siren", world.SirenOn);
             yield return Shot("mission");
+
+            // Garage (GUI G4): the 3D showroom draws the selected car.
+            game.ToMenu();
+            var ui = FindAnyObjectByType<UI.GameUI>();
+            var garage = GameObject.Find("Button GARAGE");
+            if (Check("garage-open", garage != null && ui != null))
+            {
+                garage.GetComponent<UnityEngine.UI.Button>().onClick.Invoke();
+                yield return new WaitForSecondsRealtime(1.5f);
+                Check("showroom", ui.Showroom.gameObject.activeSelf && ui.Showroom.Texture.IsCreated(), ui.GarageName.text);
+                yield return Shot("garage");
+            }
             game.ToMenu();
             measuring = false;
 

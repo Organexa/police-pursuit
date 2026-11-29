@@ -85,6 +85,7 @@ namespace PolicePursuit.Gameplay
         public enum View { Chase, Far, Bonnet }
         public View CameraView { get; private set; }
         public void CycleCamera() => CameraView = (View)(((int)CameraView + 1) % 3);
+        public void SetCameraView(int view) => CameraView = (View)Mathf.Clamp(view, 0, 2); // the player's default (Settings)
 
         // Wanted level while the police are after you: 1 star, one more every 30 s (the endless run's rule), up to 5.
         // Out of sight and over 80 m from every police car (and out of the searchlight) for 10 s: back to 1.

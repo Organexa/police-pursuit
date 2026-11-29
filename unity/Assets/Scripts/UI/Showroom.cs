@@ -105,7 +105,7 @@ namespace PolicePursuit.UI
         void LateUpdate()
         {
             idleFor += Time.unscaledDeltaTime;
-            if (idleFor > IdleBeforeSpin) Yaw += Spin * Time.unscaledDeltaTime; // a slow turn when left alone
+            if (idleFor > IdleBeforeSpin && !Style.ReducedMotion) Yaw += Spin * Time.unscaledDeltaTime; // a slow turn when left alone
             Place3();
         }
 
