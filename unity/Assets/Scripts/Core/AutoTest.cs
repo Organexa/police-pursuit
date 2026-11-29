@@ -124,6 +124,7 @@ namespace PolicePursuit.Core
 
             // Start-up screens (GUI G5): the splash plays, then the loading screen builds the city and hands over.
             var startUi = FindAnyObjectByType<UI.GameUI>();
+            yield return new WaitForSecondsRealtime(0.7f); // the game exists before its first frame is drawn: let the splash show
             if (startUi != null && startUi.Intro != UI.GameUI.IntroPhase.Done) yield return Shot("splash");
             float introUntil = Time.realtimeSinceStartup + 20;
             while (startUi != null && startUi.Intro != UI.GameUI.IntroPhase.Done && Time.realtimeSinceStartup < introUntil) yield return null;
