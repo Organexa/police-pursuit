@@ -44,7 +44,9 @@ public class TextSetup : IPreprocessBuildWithReport
         {
             // Unpacked by hand, not with TMP's importer: a package import is queued until the editor's next update,
             // which a one-shot batch build never reaches.
-            UnpackEssentials();
+            int written = UnpackEssentials();
+            Debug.Log("TextSetup: unpacked " + written + " TMP essential files");
+            if (written == 0) TMP_PackageResourceImporter.ImportResources(true, false, false); // queued, but better than nothing
             AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
         }
         // Font assets need both TMP's shader and its settings asset loadable.
@@ -78,12 +80,17 @@ public class TextSetup : IPreprocessBuildWithReport
 
     // A .unitypackage is a gzipped tar with one folder per asset: "pathname" (where it goes), "asset" (the file) and
     // "asset.meta" (kept, so the GUIDs the shaders and settings use to find each other stay the same).
-    static void UnpackEssentials()
+    // Returns how many files it wrote.
+    static int UnpackEssentials()
     {
-        var ugui = UnityEditor.PackageManager.PackageInfo.FindForAssetPath("Packages/com.unity.ugui");
-        if (ugui == null) return;
-        var package = Path.Combine(ugui.resolvedPath, "Package Resources", "TMP Essential Resources.unitypackage");
-        if (!File.Exists(package)) return;
+        // Found the way TMP's own importer finds it: Unity maps "Packages/..." to the package's real folder.
+        var package = Path.GetFullPath("Packages/com.unity.ugui") + "/Package Resources/TMP Essential Resources.unitypackage";
+        if (!File.Exists(package))
+        {
+            Debug.Log("TextSetup: no TMP package at " + package);
+            return 0;
+        }
+        int written = 0;
         var entries = new Dictionary<string, Dictionary<string, byte[]>>();
         using (var gz = new GZipStream(File.OpenRead(package), CompressionMode.Decompress))
         {
@@ -112,10 +119,12 @@ public class TextSetup : IPreprocessBuildWithReport
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(path));
                 File.WriteAllBytes(path, asset);
+                written++;
             }
             else Directory.CreateDirectory(path); // a folder
             if (parts.TryGetValue("asset.meta", out var meta)) File.WriteAllBytes(path + ".meta", meta);
         }
+        return written;
     }
 
     static bool ReadFully(Stream s, byte[] buffer)

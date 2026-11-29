@@ -30,11 +30,14 @@ namespace PolicePursuit.UI
         public static TMP_FontAsset Heading => heading != null ? heading : heading = Load("UIFonts/Orbitron SDF");
         public static TMP_FontAsset Body => body != null ? body : body = Load("UIFonts/Rajdhani-SemiBold SDF");
 
-        // TMP's own default font if the editor has not made ours yet (a first import), so text still shows.
+        // TMP's own default font if the editor has not made ours yet (a first import), so text still shows;
+        // nothing (TMP's choice) if even its settings are missing.
         static TMP_FontAsset Load(string path)
         {
             var f = Resources.Load<TMP_FontAsset>(path);
-            return f != null ? f : TMP_Settings.defaultFontAsset;
+            if (f != null) return f;
+            var settings = Resources.Load<TMP_Settings>("TMP Settings");
+            return settings != null ? TMP_Settings.defaultFontAsset : null;
         }
 
         // Brushed metal: light at the top, darker below, with faint horizontal streaks.
