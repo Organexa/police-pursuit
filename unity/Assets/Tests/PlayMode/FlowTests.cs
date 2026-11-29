@@ -459,9 +459,10 @@ public class FlowTests
         Assert.AreEqual(PolicePursuit.Gameplay.Suspect.State.InCar, suspect.Now);
         Assert.AreEqual("Drive to the police station", world.Objective);
 
+        int delivered = world.Deliveries; // earlier tests may have delivered some
         world.Car.Place(PolicePursuit.Gameplay.OpenWorld.Station + Vector3.up * 0.6f, 0);
-        for (float t = 0; t < 3 && world.Deliveries == 0; t += Time.deltaTime) yield return null;
-        Assert.AreEqual(1, world.Deliveries);
+        for (float t = 0; t < 3 && world.Deliveries == delivered; t += Time.deltaTime) yield return null;
+        Assert.AreEqual(delivered + 1, world.Deliveries);
         Assert.AreEqual(PolicePursuit.Gameplay.Suspect.State.Armed, suspect.Now, "a new suspect waits at the post");
     }
 
@@ -751,18 +752,18 @@ public class FlowTests
         Assert.AreEqual(GraphicsPresets.MaxCars(GraphicsPresets.Load()), people.Count);
 
         var starts = people.ConvertAll(p => p.transform.position);
-        // Anyone who waited at a corner at any point may not have got far.
-        var waited = people.ConvertAll(p => p.WaitingToCross);
+        // Anyone who waited at a corner, or dived out of a car's way (frozen for DiveFor), may not have got far.
+        var waited = people.ConvertAll(p => p.WaitingToCross || p.Diving);
         for (float t = 0; t < 2; t += Time.deltaTime)
         {
             yield return null;
-            for (int i = 0; i < people.Count; i++) waited[i] |= people[i].WaitingToCross;
+            for (int i = 0; i < people.Count; i++) waited[i] |= people[i].WaitingToCross || people[i].Diving;
         }
         float half = PolicePursuit.Gameplay.Pedestrian.WalkHalf;
         for (int i = 0; i < people.Count; i++)
         {
             var p = people[i];
-            if (!waited[i]) Assert.Greater(Vector3.Distance(p.transform.position, starts[i]), 1, "walks (unless waiting at a corner)");
+            if (!waited[i]) Assert.Greater(Vector3.Distance(p.transform.position, starts[i]), 1, "walks (unless waiting at a corner or diving)");
             var off = p.transform.position - p.Block;
             float ring = Mathf.Max(Mathf.Abs(off.x), Mathf.Abs(off.z));
             if (!p.Crossing) Assert.AreEqual(half, ring, 0.8f, "stays on the pavement (or is on a crossing)");
