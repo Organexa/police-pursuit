@@ -16,6 +16,8 @@ namespace PolicePursuit.UI
         public float LoadProgress { get; private set; }
         public TMP_Text LoadStage { get; private set; }
         public const float SplashFor = 1.6f, LogoFor = 1.4f, FadeFor = 0.25f;
+        // Stops the intro's clock (the device autotest holds it while a slow emulator screenshot is taken).
+        public bool HoldIntro { get; set; }
 
         GameObject intro, splashGroup, logoGroup, loadGroup;
         RectTransform sweep, loadFill;
@@ -91,7 +93,7 @@ namespace PolicePursuit.UI
             loadGroup.SetActive(group == loadGroup);
             var fade = group.GetComponent<CanvasGroup>();
             if (fade == null) fade = group.AddComponent<CanvasGroup>(); // not ??: Unity's missing components are not plain null
-            for (float t = 0; t < seconds && !skipIntro; t += Time.unscaledDeltaTime)
+            for (float t = 0; t < seconds && !skipIntro; t += HoldIntro ? 0 : Time.unscaledDeltaTime)
             {
                 fade.alpha = Style.ReducedMotion ? 1 : Mathf.Clamp01(Mathf.Min(t, seconds - t) / FadeFor); // in and out
                 if (phase == IntroPhase.Splash && !Style.ReducedMotion)
