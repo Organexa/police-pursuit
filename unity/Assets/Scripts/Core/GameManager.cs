@@ -105,6 +105,15 @@ namespace PolicePursuit.Core
                 if (!saved.tutorialDone) StartTutorial();
             }
             UpdateCheck.Fetch(OnUpdate);
+            // The splash, logo and loading screens (G5) play over a paused game; whatever was started above waits.
+            SetFrozen(true);
+            ui.PlayIntro();
+        }
+
+        // Called when the intro ends: the game underneath goes on, unless it has since been paused or ended a mission.
+        public void EndIntro()
+        {
+            if (State != GameState.Pause && State != GameState.MissionResult) SetFrozen(false);
         }
 
         public void OnUpdate(UpdateLevel level, string message)
@@ -124,9 +133,14 @@ namespace PolicePursuit.Core
 
         void Update()
         {
-            if (State == GameState.FreeRoam || State == GameState.MissionResult)
+            if (State == GameState.MissionResult)
             {
                 if (KeyInput.BackPressed()) ToMenu();
+                return;
+            }
+            if (State == GameState.FreeRoam)
+            {
+                if (KeyInput.BackPressed()) Pause();
                 return;
             }
             if (KeyInput.BackPressed()) TogglePause();
@@ -212,34 +226,46 @@ namespace PolicePursuit.Core
 
         // Open-world mode: hides the endless road and shows the district. No score, coins or wanted level yet.
         public void StartFreeRoam() => EnterWorld(null);
-        public void StartMission(Mission.Role side) => EnterWorld(side);
+        public void StartMission(Mission.Role side) => StartMission(Mission.Create(PrisonBreak.MissionId, side));
+        public void StartMission(Mission mission) => EnterWorld(mission);
         public int LastReward { get; private set; }
 
-        void EnterWorld(Mission.Role? side)
+        // Builds the open-world district once (the boot loading screen does it, so the first visit does not stall).
+        public void PrepareWorld()
+        {
+            if (World != null) return;
+            World = Child<OpenWorld>("OpenWorld");
+            World.MissionEnded += EndMission;
+            World.gameObject.SetActive(State == GameState.FreeRoam);
+        }
+
+        void EnterWorld(Mission mission)
         {
             StopAllCoroutines();
             SetFrozen(false);
             ShowEndless(false);
-            if (World == null)
-            {
-                World = Child<OpenWorld>("OpenWorld");
-                World.MissionEnded += EndMission;
-            }
+            PrepareWorld();
             World.gameObject.SetActive(true);
-            World.Begin(side);
+            World.Begin(mission);
+            World.SetCameraView(Settings.cameraView);
             SetState(GameState.FreeRoam);
         }
 
         // Freezes the world behind the result screen and saves the progress: a win pays coins and is remembered.
+        // The mission's first win on either side: what opens the next mission (the result screen says so).
+        public bool LastWasFirstWin { get; private set; }
+
         void EndMission(Mission m)
         {
             LastReward = 0;
+            LastWasFirstWin = false;
             if (m.Won)
             {
                 var save = SaveData.Load(SaveData.DefaultPath);
-                LastReward = Mission.Reward;
+                LastWasFirstWin = !save.missionsWon.Exists(w => w.StartsWith(m.Id + "_"));
+                LastReward = m.Reward;
                 save.coins += LastReward;
-                string id = Mission.Id + "_" + m.Side.ToString().ToLowerInvariant();
+                string id = m.Id + "_" + m.Side.ToString().ToLowerInvariant();
                 if (!save.missionsWon.Contains(id)) save.missionsWon.Add(id);
                 save.Save(SaveData.DefaultPath);
                 Cloud.MarkDirty();
@@ -273,9 +299,13 @@ namespace PolicePursuit.Core
             SetState(GameState.Menu);
         }
 
+        // The endless run and the open world (free roam or a mission) both pause; Resume goes back to the one paused.
+        public GameState PausedFrom { get; private set; } = GameState.Run;
+
         public void Pause()
         {
-            if (State != GameState.Run) return;
+            if (State != GameState.Run && State != GameState.FreeRoam) return;
+            PausedFrom = State;
             SetFrozen(true);
             SetState(GameState.Pause);
         }
@@ -284,18 +314,28 @@ namespace PolicePursuit.Core
         {
             if (State != GameState.Pause) return;
             SetFrozen(false);
-            SetState(GameState.Run);
+            SetState(PausedFrom);
         }
 
         public void TogglePause()
         {
-            if (State == GameState.Run) Pause();
+            if (State == GameState.Run || State == GameState.FreeRoam) Pause();
             else if (State == GameState.Pause) Resume();
+        }
+
+        // The pause menu's Restart: a fresh run, or a fresh attempt at the open world or mission that was paused.
+        public void RestartFromPause()
+        {
+            if (State != GameState.Pause) return;
+            if (PausedFrom != GameState.FreeRoam) { Restart(); return; }
+            SetFrozen(false);
+            World.Restart();
+            SetState(GameState.FreeRoam);
         }
 
         public void CyclePreset()
         {
-            Preset = (GfxPreset)(((int)Preset + 1) % 3);
+            Preset = (GfxPreset)(((int)Preset + 1) % (int)(GfxPreset.Ultra + 1));
             GraphicsPresets.Save(Preset);
             GraphicsPresets.Apply(Preset);
             PlayerPrefs.Save();
@@ -306,8 +346,12 @@ namespace PolicePursuit.Core
         public static int TotalCoins => SaveData.Load(SaveData.DefaultPath).coins;
 
         // Also repaints and resets the car, so the garage choice shows at once.
-        public void ApplySelectedCar() =>
-            Player.Apply(CarList.Get(SaveData.Load(SaveData.DefaultPath).selectedCar));
+        // Your car with its upgrades and paint (G4).
+        public void ApplySelectedCar()
+        {
+            var save = SaveData.Load(SaveData.DefaultPath);
+            Player.Apply(save.Driven(CarList.Get(save.selectedCar)));
+        }
 
         void OnNearMiss()
         {
@@ -322,6 +366,8 @@ namespace PolicePursuit.Core
         {
             Settings = s;
             AudioListener.volume = s.soundVolume;
+            UI.Style.ReducedMotion = s.reducedMotion;
+            Gameplay.NightLook.SetMotionBlur(s.motionBlur);
         }
 
         void Buzz()
@@ -347,6 +393,7 @@ namespace PolicePursuit.Core
                 near_misses = Stats.NearMisses,
                 max_wanted = Stats.MaxWanted,
                 car_id = CarList.Get(carId).Id,
+                engine_level = SaveData.Load(SaveData.DefaultPath).Level(CarList.Get(carId), Upgrade.Engine),
                 played_at = DateTime.UtcNow.ToString("o", System.Globalization.CultureInfo.InvariantCulture),
             });
             queue.Save(ScoreQueue.DefaultPath);

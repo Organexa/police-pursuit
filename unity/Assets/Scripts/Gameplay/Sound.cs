@@ -39,6 +39,17 @@ namespace PolicePursuit.Gameplay
             return g;
         }
 
+        // Engine speed for the dashboard, from the same gear model as the sound: idle at the bottom of each gear,
+        // the red line at its top, so the needle drops at every change.
+        public const float IdleRpm = 900, RedlineRpm = 7000;
+        public static float Rpm(float speed, float topSpeed)
+        {
+            int g = Gear(speed, topSpeed);
+            float f = topSpeed > 0 ? Mathf.Clamp01(Mathf.Abs(speed) / topSpeed) : 0;
+            float low = g == 0 ? 0 : GearTops[g - 1];
+            return Mathf.Lerp(IdleRpm, RedlineRpm, Mathf.Clamp01((f - low) / (GearTops[g] - low)));
+        }
+
         public static float GearPitch(float speed, float topSpeed)
         {
             int g = Gear(speed, topSpeed);

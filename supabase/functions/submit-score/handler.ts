@@ -8,6 +8,7 @@ export type Run = {
   max_wanted: number;
   car_id: string;
   played_at: string;
+  engine_level?: number; // 0..max_level, from cars.json "upgrades"; missing means 0 (older games)
 };
 
 export type Env = { url: string; anonKey: string; serviceKey: string };
@@ -26,6 +27,8 @@ export function parseRun(body: unknown): Run | null {
     num(r.near_misses) && Number.isInteger(r.near_misses) &&
     Number.isInteger(r.max_wanted) && typeof r.car_id === "string" &&
     typeof r.played_at === "string" &&
+    (r.engine_level === undefined ||
+      (Number.isInteger(r.engine_level) && r.engine_level >= 0 && r.engine_level <= cars.upgrades.max_level)) &&
     /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?(Z|[+-]\d\d:\d\d)$/.test(r.played_at) &&
     !Number.isNaN(Date.parse(r.played_at));
   return ok ? r : null;
@@ -36,7 +39,9 @@ export function rejectReason(r: Run, now: number): string | null {
   const car = cars.cars.find((c) => c.id === r.car_id);
   if (!car) return "unknown_car";
   if (r.duration_s > 3600) return "too_long";
-  if (r.distance_m > car.top_speed_mps * r.duration_s * 1.1) return "too_far";
+  // An engine upgrade raises the top speed by engine_step per level (the game reads the same file).
+  const top = car.top_speed_mps * (1 + cars.upgrades.engine_step * (r.engine_level ?? 0));
+  if (r.distance_m > top * r.duration_s * 1.1) return "too_far";
   if (r.near_misses > r.duration_s * 2) return "too_many_near_misses";
   if (r.max_wanted < 1 || r.max_wanted > 5) return "bad_wanted_level";
   const played = Date.parse(r.played_at);

@@ -42,11 +42,11 @@ _Version 1.0 · 2026-11-25 · Status: **Approved 2026-11-25** (together with ARC
 All functions require a signed-in user's token (`Authorization: Bearer <jwt>`) and return JSON.
 
 ### `submit-score`
-- **Input:** `{ duration_s, distance_m, near_misses, max_wanted, car_id, played_at }`
+- **Input:** `{ duration_s, distance_m, near_misses, max_wanted, car_id, played_at, engine_level? }` (`engine_level`: the car's engine upgrade, 0–3; missing means 0, from games before upgrades)
 - **Checks (any failure of 1–6 → `400 { ok: false, reason }`, nothing written):**
-  1. All fields present, numbers, not negative.
+  1. All fields present, numbers, not negative; `engine_level`, if sent, a whole number from 0 to `upgrades.max_level` in `shared/cars.json`.
   2. `car_id` is a known car.
-  3. `distance_m ≤ car_top_speed_mps × duration_s × 1.1` (10% margin for boosts).
+  3. `distance_m ≤ car_top_speed_mps × (1 + engine_step × engine_level) × duration_s × 1.1` (10% margin for boosts; `engine_step` from `shared/cars.json`, 0.03). As with `car_id`, the server cannot prove the player owns the upgrade.
   4. `near_misses ≤ duration_s × 2` and `max_wanted` between 1 and 5.
   5. `duration_s ≤ 3600`.
   6. `played_at` is within the last 7 days and not in the future (+5 min margin).

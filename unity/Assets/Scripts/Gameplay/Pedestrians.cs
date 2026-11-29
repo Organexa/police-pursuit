@@ -107,7 +107,8 @@ namespace PolicePursuit.Gameplay
             along += dir * Speed * dt;
             if (Mathf.FloorToInt(before / side) != Mathf.FloorToInt(along / side))
             {
-                along = Mathf.Max(Mathf.FloorToInt(before / side), Mathf.FloorToInt(along / side)) * side; // on the corner
+                // On the corner; walking backwards, just past it, or the next step finds the same corner again.
+                along = Mathf.Max(Mathf.FloorToInt(before / side), Mathf.FloorToInt(along / side)) * side + (dir < 0 ? -0.01f : 0);
                 if (Random.value < CrossChance && PlanCrossing())
                 {
                     WaitingToCross = true;

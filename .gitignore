@@ -29,6 +29,12 @@ firebase.xml
 unity/Assets/Settings/
 unity/Assets/Settings.meta
 
+# Created by Assets/Editor/TextSetup.cs
+unity/Assets/TextMesh Pro/
+unity/Assets/TextMesh Pro.meta
+unity/Assets/Resources/UIFonts/
+unity/Assets/Resources/UIFonts.meta
+
 # Third-party models from the private assets repository: never commit here
 unity/Assets/ThirdParty/
 unity/Assets/ThirdParty.meta

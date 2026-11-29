@@ -19,6 +19,12 @@ namespace PolicePursuit.Core
         public float soundVolume = 1, musicVolume = 1, tiltSensitivity = 1;
         public bool tiltControls;
         public bool haptics = true;
+        public bool leftHanded;        // open-world controls mirrored: stick on the right, buttons on the left
+        public float buttonScale = 1;  // open-world control size, 0.8 to 1.3
+        public bool motionBlur;        // off unless turned on: some players get motion sick (High and Ultra only)
+        public int cameraView;         // open-world driving view to start in: 0 chase, 1 far, 2 bonnet (G5)
+        public float lookSensitivity = 1; // on-foot camera drag, 0.5 to 2 (G5)
+        public bool reducedMotion;     // no screen fades, flashing bars, press animations or showroom spin (G5)
 
         // Ads. These stay on this phone (not merged from the cloud).
         public int adConsent; // 0 not asked, 1 allowed, -1 refused
@@ -26,6 +32,8 @@ namespace PolicePursuit.Core
         public bool adsRemoved; // set by the "Remove ads" purchase (F10)
         public List<string> delivered = new List<string>(); // coin-pack transactions already added
         public List<string> missionsWon = new List<string>(); // mission id + "_" + side, e.g. midnight_prison_break_police
+        public List<CarUpgrades> upgrades = new List<CarUpgrades>(); // per car, only cars with any level
+        public List<CarPaint> paints = new List<CarPaint>(); // per car, only cars repainted
 
         public bool Owns(Car car) => car == CarList.All[0] || unlockedCars.Contains(car.Id);
 
@@ -38,6 +46,35 @@ namespace PolicePursuit.Core
             return true;
         }
 
+        public CarUpgrades LevelsFor(Car car) => upgrades.Find(u => u.car == car.Id);
+        public int Level(Car car, Upgrade u) => LevelsFor(car)?[u] ?? 0;
+
+        // One level up for coins; only on a car you own, never past the top.
+        public bool TryUpgrade(Car car, Upgrade u)
+        {
+            int level = Level(car, u), price = Upgrades.NextPrice(level);
+            if (!Owns(car) || price == 0 || coins < price) return false;
+            coins -= price;
+            var row = LevelsFor(car);
+            if (row == null) upgrades.Add(row = new CarUpgrades { car = car.Id });
+            row.Set(u, level + 1);
+            return true;
+        }
+
+        public int PaintFor(Car car) => paints.Find(p => p.car == car.Id)?.color ?? car.Color;
+
+        // Free, on a car you own, from the car's own colour or the paint list.
+        public bool SetPaint(Car car, int color)
+        {
+            if (!Owns(car) || (color != car.Color && Array.IndexOf(Upgrades.Paints, color) < 0)) return false;
+            paints.RemoveAll(p => p.car == car.Id);
+            if (color != car.Color) paints.Add(new CarPaint { car = car.Id, color = color });
+            return true;
+        }
+
+        // The car as you drive it: your upgrades and paint on the list's car.
+        public Car Driven(Car car) => Upgrades.Apply(car, LevelsFor(car), PaintFor(car));
+
         public bool Select(Car car)
         {
             if (!Owns(car)) return false;
@@ -45,7 +82,8 @@ namespace PolicePursuit.Core
             return true;
         }
 
-        // Cloud save rules: coins = max, best = max, cars and won missions = union, everything else stays local.
+        // Cloud save rules: coins = max, best = max, cars and won missions = union, upgrade levels = the higher per car,
+        // paint = this phone's unless only the cloud has one; everything else stays local.
         // shortcut: max can give back coins spent while offline; that only affects the player's own game (TRD §5).
         public void Merge(SaveData cloud)
         {
@@ -55,6 +93,18 @@ namespace PolicePursuit.Core
             if (cloud.missionsWon != null)
                 foreach (var id in cloud.missionsWon)
                     if (!missionsWon.Contains(id)) missionsWon.Add(id);
+            if (cloud.upgrades != null)
+                foreach (var theirs in cloud.upgrades)
+                {
+                    var mine = upgrades.Find(u => u.car == theirs.car);
+                    if (mine == null) { upgrades.Add(new CarUpgrades { car = theirs.car, engine = theirs.engine, handling = theirs.handling, armor = theirs.armor }); continue; }
+                    mine.engine = Math.Max(mine.engine, theirs.engine);
+                    mine.handling = Math.Max(mine.handling, theirs.handling);
+                    mine.armor = Math.Max(mine.armor, theirs.armor);
+                }
+            if (cloud.paints != null)
+                foreach (var theirs in cloud.paints)
+                    if (!paints.Exists(p => p.car == theirs.car)) paints.Add(new CarPaint { car = theirs.car, color = theirs.color });
             if (cloud.unlockedCars == null) return;
             foreach (var id in cloud.unlockedCars)
                 if (!unlockedCars.Contains(id)) unlockedCars.Add(id);

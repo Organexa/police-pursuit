@@ -45,6 +45,10 @@ namespace PolicePursuit.Core
         void OnLog(string message, string stack, LogType type)
         {
             if (type == LogType.Log || type == LogType.Warning || message.StartsWith(Tag)) return;
+#if UNITY_EDITOR
+            // Newer editors' URP logs this once when an extra camera (the garage showroom) first renders; never in a build.
+            if (message.Contains(".urtshader")) return;
+#endif
             errors++;
             Debug.Log($"{Tag} LOGGED {type}: {message.Split('\n')[0]}");
         }
@@ -87,6 +91,15 @@ namespace PolicePursuit.Core
             catch (System.Exception) { } // a file the runner made may not be ours to delete; it is overwritten next time
         }
 
+        IEnumerator ShowAt(OpenWorld world, Vector3 at, float yaw, string shot)
+        {
+            world.Car.Place(at, yaw);
+            yield return new WaitForSeconds(0.5f); // settles on its wheels
+            world.SnapCamera();
+            for (int i = 0; i < 3; i++) yield return null; // motion blur smears the frame right after the camera jump
+            yield return Shot(shot);
+        }
+
         static IEnumerator Hold(VehicleController car, float pedal, float steer, bool handbrake, float seconds)
         {
             for (float t = 0; t < seconds; t += Time.deltaTime)
@@ -108,7 +121,23 @@ namespace PolicePursuit.Core
             var game = GameManager.Instance;
             if (!Check("boot", game != null, "the game started")) { Finish(); yield break; }
             Check("app-name", Application.productName == "Police Pursuit", $"'{Application.productName}' by '{Application.companyName}'");
-            yield return new WaitForSecondsRealtime(2);
+
+            // Start-up screens (GUI G5): the splash plays, then the loading screen builds the city and hands over.
+            var startUi = FindAnyObjectByType<UI.GameUI>();
+            yield return new WaitForSecondsRealtime(0.7f); // the game exists before its first frame is drawn: let the splash show
+            // Slow first frames can use up that wait before the splash has faded in on its own clock.
+            while (startUi != null && startUi.Intro == UI.GameUI.IntroPhase.Splash && startUi.PhaseTime < UI.GameUI.FadeFor + 0.1f) yield return null;
+            if (startUi != null && startUi.Intro != UI.GameUI.IntroPhase.Done)
+            {
+                startUi.HoldIntro = true; // the intro runs on real time; an emulator screenshot can take seconds
+                yield return Shot("splash");
+                startUi.HoldIntro = false;
+            }
+            float introUntil = Time.realtimeSinceStartup + 20;
+            while (startUi != null && startUi.Intro != UI.GameUI.IntroPhase.Done && Time.realtimeSinceStartup < introUntil) yield return null;
+            Check("intro", startUi != null && startUi.Intro == UI.GameUI.IntroPhase.Done && game.World != null, "splash, logo, loading done; city built");
+            game.EndIntro(); // the splash shot may have restored the paused time after the intro had already resumed it
+            yield return new WaitForSecondsRealtime(1);
             yield return Shot("menu");
 
             // Free roam: drive, brake, slide.
@@ -153,6 +182,15 @@ namespace PolicePursuit.Core
                 Check("enter-car", world.EnterCar());
             }
 
+            // Props (ComfyUI/TripoSR models): all placed, and seen on the device.
+            int props = 0;
+            foreach (Transform t in world.transform) if (t.name == OpenWorld.PropName) props++;
+            Check("props", props == 16, $"{props} street props");
+            var park = OpenWorld.ParkCentre; // each view: open road behind the car, so the camera is not pulled in by a wall
+            yield return ShowAt(world, new Vector3(OpenWorld.Pitch, 0.6f, park.z - 23), 0, "park-benches"); // east road, looking north past the benches
+            yield return ShowAt(world, new Vector3(-88, 0.6f, OpenWorld.Pitch + 2), -90, "street-hydrant"); // west along the northern road, 3 m short of it
+            yield return ShowAt(world, new Vector3(-8, 0.6f, 2 * OpenWorld.Pitch + 3), -90, "wall-props"); // the northern edge road
+
             // A hard crash into the north wall (x = 0 is a road running up to it).
             car.Place(new Vector3(0, 0.6f, OpenWorld.Edge - 12), 0);
             yield return new WaitForFixedUpdate();
@@ -171,6 +209,18 @@ namespace PolicePursuit.Core
             yield return new WaitForSeconds(1);
             Check("siren", world.SirenOn);
             yield return Shot("mission");
+
+            // Garage (GUI G4): the 3D showroom draws the selected car.
+            game.ToMenu();
+            var ui = FindAnyObjectByType<UI.GameUI>();
+            var garage = GameObject.Find("Button GARAGE");
+            if (Check("garage-open", garage != null && ui != null))
+            {
+                garage.GetComponent<UnityEngine.UI.Button>().onClick.Invoke();
+                yield return new WaitForSecondsRealtime(1.5f);
+                Check("showroom", ui.Showroom.gameObject.activeSelf && ui.Showroom.Texture.IsCreated(), ui.GarageName.text);
+                yield return Shot("garage");
+            }
             game.ToMenu();
             measuring = false;
 

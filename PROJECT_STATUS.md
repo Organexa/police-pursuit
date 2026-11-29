@@ -1,8 +1,8 @@
-# Project status — Police Pursuit (2026-11-28)
+# Project status — Police Pursuit (2026-11-29)
 
-- **Endless-run game (F1–F14):** built, merged to `main`, deployed backend and admin panel; Android build works on the user's phone. Details: `docs/PROGRESS.md`.
-- **Open-world mode (OW1–OW39):** built step by step on `feat/f1-f14`. OW1–OW36 committed (19 of those commits not yet pushed). Hide-in-traffic, spike strips (lane, roadblock, crossroads, helicopter, tunnel exit) and the canal with bridges are written but not yet committed. See `SESSION_HANDOVER.md`.
-- **Tests:** scratch copy, Unity 6000.6.10f1. Last full pass: EditMode 40/40, PlayMode 47/47 (before the uncommitted steps).
-- **Not verified anywhere:** open world by hand or on a phone; no Android build after `4af9b47`.
-- **Image generation:** OpenAI script (key not set) and local ComfyUI with SDXL Turbo (works, ~3.5 min per image on this laptop).
+- **Endless run (F1–F14):** built, merged to `main`, backend and admin panel deployed; Android build works on the user's phone. Details: `docs/PROGRESS.md`.
+- **Open world (OW1–OW43) and the master-prompt milestones:** on `feat/f1-f14`. Milestones 1–3, 6 (Mission 2 "Downtown Pursuit") and 7 (`docs/DECISIONS.md`, `docs/TEST-REPORT.md`) are done. Milestone 4 is done except phone profiling, and milestone 5 (animations) waits on the character-pack decision. See `docs/GAP-ANALYSIS.md`.
+- **GUI (master prompt `docs/GUI-MASTER-PROMPT.md`):** G1 is done and on GitHub (`58fff8a`; CI green, emulator autotest 15/15): TextMeshPro, the new theme, main menu, pause menu for every mode, driving dashboard, nitro and camera views. G2 (pursuit and jailbreaker HUDs, minimap markers, objective and radio) is done (`05450fd`; CI green, emulator autotest 15/15); G3 (on-foot and melee HUD, result and rewards screens) is done (`358cd7f`; CI green, emulator autotest 15/15); G4 (3D garage showroom, free paint, upgrades with the server check) is pushed (`3781d04`; CI green, emulator autotest 15/15); `submit-score` is not redeployed yet (deploys on a merge to `main`); G5 (splash, logo, loading, tabbed settings) is done (`77a2f1a`; CI green, emulator autotest 18/18). That completes the planned GUI milestones; the remaining prompt screens (character, USA/Europe, career, profile and achievements) need game content first.
+- **Tests:** scratch copy, Unity 6000.6.10f1: EditMode 56/56, PlayMode 81/81 (G5); submit-score `node --test` 8/8. Last CI run green on `e1a3745`; emulator autotest 18/18 on its APK (fetched by `tools/fetch_apk.py` into `C:\PolicePursuit-APKs`), and its `splash` screenshot shows the Organexa splash. Fixed on the way: the intro had been see-through (`5e4f738`) and slow first frames skipped the splash and logo (`e1a3745`).
+- **Not verified:** G1 and Mission 2 on the user's phone; real-phone performance.
 - **Next:** see "Exact next steps" in `SESSION_HANDOVER.md`.

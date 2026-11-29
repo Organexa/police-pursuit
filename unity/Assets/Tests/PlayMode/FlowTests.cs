@@ -459,9 +459,10 @@ public class FlowTests
         Assert.AreEqual(PolicePursuit.Gameplay.Suspect.State.InCar, suspect.Now);
         Assert.AreEqual("Drive to the police station", world.Objective);
 
+        int delivered = world.Deliveries; // earlier tests may have delivered some
         world.Car.Place(PolicePursuit.Gameplay.OpenWorld.Station + Vector3.up * 0.6f, 0);
-        for (float t = 0; t < 3 && world.Deliveries == 0; t += Time.deltaTime) yield return null;
-        Assert.AreEqual(1, world.Deliveries);
+        for (float t = 0; t < 3 && world.Deliveries == delivered; t += Time.deltaTime) yield return null;
+        Assert.AreEqual(delivered + 1, world.Deliveries);
         Assert.AreEqual(PolicePursuit.Gameplay.Suspect.State.Armed, suspect.Now, "a new suspect waits at the post");
     }
 
@@ -480,7 +481,7 @@ public class FlowTests
         Assert.AreEqual("Chase the escaped prisoner's car", world.Objective);
         yield return new WaitForSeconds(2); // settles, then pulls away from a standstill
         var fleer = world.Fleer.transform;
-        Assert.Greater(Vector3.Distance(fleer.position, PolicePursuit.Gameplay.Mission.FleeSpawn), 3, "the escapee drives off");
+        Assert.Greater(Vector3.Distance(fleer.position, PolicePursuit.Gameplay.PrisonBreak.FleeSpawn), 3, "the escapee drives off");
 
         for (float t = 0; t < 8 && m.Step == 0; t += Time.deltaTime)
         {
@@ -512,7 +513,7 @@ public class FlowTests
         Assert.AreEqual(GameState.MissionResult, game.State);
         Assert.AreEqual(PolicePursuit.Gameplay.Mission.Outcome.Captured, m.Result);
         Assert.AreEqual(0f, Time.timeScale, "frozen behind the result screen");
-        Assert.AreEqual(coins + PolicePursuit.Gameplay.Mission.Reward, GameManager.TotalCoins);
+        Assert.AreEqual(coins + PolicePursuit.Gameplay.PrisonBreak.Pay, GameManager.TotalCoins);
         Assert.Contains("midnight_prison_break_police", SaveData.Load(SaveData.DefaultPath).missionsWon);
         Assert.IsNotNull(GameObject.Find("Mission result"));
     }
@@ -531,7 +532,7 @@ public class FlowTests
         world.Police.Target = null;
         yield return new WaitForSeconds(1);
 
-        world.Car.Place(PolicePursuit.Gameplay.Mission.Garage + Vector3.up * 0.6f, 0);
+        world.Car.Place(PolicePursuit.Gameplay.PrisonBreak.Garage + Vector3.up * 0.6f, 0);
         for (float t = 0; t < 2 && m.Step == 0; t += Time.deltaTime) yield return null;
         Assert.AreEqual(1, m.Step, "the car dies at the garage");
         Assert.IsTrue(world.OnFoot);
@@ -539,7 +540,7 @@ public class FlowTests
         world.Police.Target = null; // getting out pointed the police at you
         Assert.IsFalse(world.CanArrest, "the prisoner does not arrest the guard");
 
-        world.Walker.Place(PolicePursuit.Gameplay.Mission.Safehouse, 0);
+        world.Walker.Place(PolicePursuit.Gameplay.PrisonBreak.Safehouse, 0);
         for (float t = 0; t < 2 && game.State != GameState.MissionResult; t += Time.unscaledDeltaTime) yield return null;
         Assert.AreEqual(PolicePursuit.Gameplay.Mission.Outcome.Escaped, m.Result);
         Assert.IsTrue(m.Won);
@@ -555,6 +556,146 @@ public class FlowTests
         Assert.AreEqual(GameState.MissionResult, game.State);
         Assert.AreEqual(PolicePursuit.Gameplay.Mission.Outcome.Incapacitated, world.Mission.Result);
         Assert.AreEqual(coins, GameManager.TotalCoins, "no reward for a failed attempt");
+    }
+
+    [UnityTest]
+    public IEnumerator DowntownPursuitAsPolice()
+    {
+        yield return null;
+        var game = GameManager.Instance;
+        game.ToMenu();
+        int coins = GameManager.TotalCoins;
+        game.StartMission(PolicePursuit.Gameplay.Mission.Create(PolicePursuit.Gameplay.DowntownPursuit.MissionId,
+            PolicePursuit.Gameplay.Mission.Role.Police));
+        var world = game.World;
+        var m = world.Mission;
+        Assert.IsInstanceOf<PolicePursuit.Gameplay.DowntownPursuit>(m);
+        Assert.AreEqual("Respond to the alarm (green)", world.Objective);
+        StringAssert.StartsWith("Dispatch: silent alarm", m.Message);
+        Assert.IsFalse(world.Police.gameObject.activeSelf);
+        Assert.IsTrue(world.Fleer.gameObject.activeSelf && !world.Fleer.enabled, "the getaway car waits at the store");
+        yield return new WaitForSeconds(1);
+        var fleer = world.FleerCar.transform;
+        Assert.Less(Vector3.Distance(fleer.position, PolicePursuit.Gameplay.DowntownPursuit.Store), 2, "still parked");
+
+        world.Car.Place(PolicePursuit.Gameplay.DowntownPursuit.ApproachFrom + Vector3.up * 0.6f, 0);
+        for (float t = 0; t < 2 && m.Step == 0; t += Time.deltaTime) yield return null;
+        Assert.AreEqual(1, m.Step, "arriving sets the getaway car off");
+        Assert.AreEqual(1, m.Checkpoint);
+        Assert.AreEqual("Stay on the getaway car", world.Objective);
+        yield return new WaitForSeconds(2);
+        Assert.Greater(Vector3.Distance(fleer.position, PolicePursuit.Gameplay.DowntownPursuit.Store), 3, "it drives off");
+
+        bool laid = false;
+        for (float t = 0; t < 10 && m.Step == 1; t += Time.deltaTime)
+        {
+            world.Car.Place(fleer.position - fleer.forward * 12 + Vector3.up * 0.3f, fleer.eulerAngles.y); // tailing it
+            if (!laid) laid = PolicePursuit.Gameplay.DowntownPursuit.LayStinger(world);
+            yield return null;
+        }
+        Assert.IsTrue(laid, "a stinger goes down early on one of its roads");
+        Assert.IsTrue(world.Fleer.Punctured, "it drives over the stinger");
+        Assert.AreEqual(2, m.Step, "and limps to a stop");
+        Assert.IsFalse(world.Fleer.enabled);
+        Assert.AreEqual(PolicePursuit.Gameplay.Suspect.State.Surrendered, world.Suspect.Now);
+        Assert.AreEqual("Arrest the suspect", world.Objective);
+
+        yield return new WaitForSeconds(0.5f);
+        Assert.IsTrue(world.ExitCar());
+        world.Walker.Place(world.Suspect.transform.position + Vector3.forward * 1.2f, 0);
+        for (float t = 0; t < 2.5f && world.Suspect.Now != PolicePursuit.Gameplay.Suspect.State.Cuffed; t += Time.deltaTime)
+        {
+            world.ArrestHeld = true;
+            yield return null;
+        }
+        world.Walker.Place(world.Car.transform.position - world.Car.transform.right * 2, 0);
+        world.Suspect.transform.position = world.Walker.transform.position - Vector3.forward * 1.5f;
+        yield return null;
+        Assert.IsTrue(world.EnterCar());
+        world.Car.Place(PolicePursuit.Gameplay.OpenWorld.Station + Vector3.up * 0.6f, 0);
+        for (float t = 0; t < 3 && game.State != GameState.MissionResult; t += Time.unscaledDeltaTime) yield return null;
+
+        Assert.AreEqual(PolicePursuit.Gameplay.Mission.Outcome.Captured, m.Result);
+        Assert.AreEqual(coins + PolicePursuit.Gameplay.DowntownPursuit.Pay, GameManager.TotalCoins);
+        Assert.Contains("downtown_pursuit_police", SaveData.Load(SaveData.DefaultPath).missionsWon);
+        Assert.IsNull(GameObject.Find("Button From checkpoint"), "no checkpoint retry after a win");
+    }
+
+    [UnityTest]
+    public IEnumerator DowntownPursuitAsRobberRetriesFromTheCheckpoint()
+    {
+        yield return null;
+        var game = GameManager.Instance;
+        game.ToMenu();
+        game.StartMission(PolicePursuit.Gameplay.Mission.Create(PolicePursuit.Gameplay.DowntownPursuit.MissionId,
+            PolicePursuit.Gameplay.Mission.Role.Prisoner));
+        var world = game.World;
+        var m = world.Mission;
+        Assert.IsTrue(world.Police.gameObject.activeSelf);
+        Assert.IsFalse(world.Fleer.gameObject.activeSelf);
+        Assert.Less(Vector3.Distance(world.Car.transform.position, PolicePursuit.Gameplay.DowntownPursuit.Store), 2, "starts at the store");
+        Assert.AreEqual("Drop the bag at the yard (green)", world.Objective);
+        StringAssert.StartsWith("Crew: the alarm", m.Message);
+        world.Police.Target = null;
+        yield return new WaitForSeconds(PolicePursuit.Gameplay.Mission.LineFor + 0.5f);
+        StringAssert.StartsWith("Crew: police are", m.Message, "the next line follows the first");
+
+        world.Car.Place(PolicePursuit.Gameplay.DowntownPursuit.Yard + Vector3.up * 0.6f, 0);
+        for (float t = 0; t < 2 && m.Step == 0; t += Time.deltaTime) yield return null;
+        Assert.AreEqual(1, m.Step);
+        Assert.AreEqual(1, m.Checkpoint);
+        Assert.AreEqual("Lose the police", world.Objective);
+        world.ShakeOff();
+        yield return null;
+        Assert.AreEqual(2, m.Step);
+        Assert.AreEqual("Drive to the hideout (green)", world.Objective);
+
+        m.End(PolicePursuit.Gameplay.Mission.Outcome.Busted);
+        for (float t = 0; t < 2 && game.State != GameState.MissionResult; t += Time.unscaledDeltaTime) yield return null;
+        Assert.AreEqual(GameState.MissionResult, game.State);
+        Assert.IsNotNull(GameObject.Find("Button From checkpoint"), "a failed attempt past the yard can go on from there");
+
+        int coins = GameManager.TotalCoins;
+        game.StartMission(m.Again(true));
+        var again = world.Mission;
+        Assert.AreEqual(1, again.Step, "back at the yard, the bag dropped");
+        Assert.AreEqual(m.CheckpointAt, again.Elapsed, 0.01f, "with the clock as it was there");
+        Assert.Less(Vector3.Distance(world.Car.transform.position, PolicePursuit.Gameplay.DowntownPursuit.Yard), 2);
+        world.Police.Target = null;
+        yield return null;
+        world.ShakeOff();
+        yield return null;
+        world.Car.Place(PolicePursuit.Gameplay.DowntownPursuit.Hideout + Vector3.up * 0.6f, 0);
+        for (float t = 0; t < 2 && game.State != GameState.MissionResult; t += Time.unscaledDeltaTime) yield return null;
+        Assert.AreEqual(PolicePursuit.Gameplay.Mission.Outcome.Escaped, again.Result);
+        Assert.AreEqual(coins + PolicePursuit.Gameplay.DowntownPursuit.Pay, GameManager.TotalCoins);
+        Assert.Contains("downtown_pursuit_prisoner", SaveData.Load(SaveData.DefaultPath).missionsWon);
+    }
+
+    [UnityTest]
+    public IEnumerator MissionsListLocksMissionTwoUntilMissionOneIsWon()
+    {
+        yield return null;
+        var game = GameManager.Instance;
+        game.ToMenu();
+        var save = SaveData.Load(SaveData.DefaultPath);
+        save.missionsWon.Clear();
+        save.Save(SaveData.DefaultPath);
+        var ui = Object.FindFirstObjectByType<PolicePursuit.UI.GameUI>();
+        ui.OpenMissions();
+        var buttons = GameObject.Find("Missions").GetComponentsInChildren<UnityEngine.UI.Button>();
+        var two = System.Array.Find(buttons, b => b.GetComponentInChildren<TMPro.TMP_Text>().text.StartsWith("2  DOWNTOWN PURSUIT"));
+        Assert.IsNotNull(two);
+        Assert.IsFalse(two.interactable, "locked before Mission 1 is won");
+
+        save.missionsWon.Add("midnight_prison_break_police");
+        save.Save(SaveData.DefaultPath);
+        ui.OpenMissions();
+        Assert.IsTrue(two.interactable);
+        ui.OpenMission(PolicePursuit.Gameplay.DowntownPursuit.MissionId);
+        var intro = GameObject.Find("Mission intro").GetComponentsInChildren<TMPro.TMP_Text>();
+        Assert.IsTrue(System.Array.Exists(intro, x => x.text == "DOWNTOWN PURSUIT"));
+        Assert.IsTrue(System.Array.Exists(intro, x => x.text == "Play as Robber"));
     }
 
     [UnityTest]
@@ -726,6 +867,31 @@ public class FlowTests
         Assert.AreEqual(2, crossed.gameObject.layer, "back on the pavement, out of the way of shots again");
         var off = crossed.transform.position - crossed.Block;
         Assert.AreEqual(PolicePursuit.Gameplay.Pedestrian.WalkHalf, Mathf.Max(Mathf.Abs(off.x), Mathf.Abs(off.z)), 0.8f, "on the next block's pavement");
+    }
+
+    // Walking anticlockwise round the district's outer corner, where there is no road to cross: they used to be put
+    // back on the corner every frame and stood there for good.
+    [UnityTest]
+    public IEnumerator PedestrianWalksBackwardsPastAnOuterCorner()
+    {
+        yield return null;
+        float chance = PolicePursuit.Gameplay.Pedestrian.CrossChance;
+        var parent = new GameObject("Corner test");
+        try
+        {
+            PolicePursuit.Gameplay.Pedestrian.CrossChance = 1; // tries to cross at every corner it reaches
+            var block = new Vector3(-1.5f * PolicePursuit.Gameplay.OpenWorld.Pitch, 0, -1.5f * PolicePursuit.Gameplay.OpenWorld.Pitch); // south-west
+            var p = PolicePursuit.Gameplay.Pedestrian.Create(parent.transform, block, 1, -1, Color.white); // 1 m before its outer corner
+            var corner = PolicePursuit.Gameplay.Pedestrian.Loop(block, PolicePursuit.Gameplay.Pedestrian.WalkHalf, 0);
+            for (float t = 0; t < 4; t += Time.deltaTime) yield return null;
+            Assert.IsFalse(p.WaitingToCross || p.Crossing, "no road to cross out there");
+            Assert.Greater(Vector3.Distance(p.transform.position, corner), 2, "walks on round the corner");
+        }
+        finally
+        {
+            PolicePursuit.Gameplay.Pedestrian.CrossChance = chance;
+            Object.Destroy(parent);
+        }
     }
 
     [UnityTest]
@@ -2109,10 +2275,14 @@ public class FlowTests
             if (message.StartsWith("AUTOTEST NOACK")) missed++;
         }
         Application.logMessageReceived += Answer;
+        // The autotest's own "no-errors" check counts every error; the editor-only URP message from the garage
+        // showroom's first render would also fail this test by itself, so leave the counting to the autotest.
+        LogAssert.ignoreFailingMessages = true;
         var test = PolicePursuit.Core.AutoTest.Run(quitWhenDone: false);
         test.AckFile = ack;
         for (float t = 0; t < 180 && !test.Done; t += Time.unscaledDeltaTime) yield return null;
         Application.logMessageReceived -= Answer;
+        LogAssert.ignoreFailingMessages = false;
         Assert.IsTrue(test.Done, "finishes");
         Assert.AreEqual(0, test.Failed, "every device check passes (see the AUTOTEST lines in the log)");
         Assert.Greater(test.Passed, 10);
@@ -2120,5 +2290,767 @@ public class FlowTests
         Assert.AreEqual(0, missed, "every screenshot answered");
         Assert.AreEqual(1f, Time.timeScale, "time runs again after each screenshot");
         Object.Destroy(test.gameObject);
+    }
+
+    [UnityTest]
+    public IEnumerator StreetPropsStayOffRoadsWalkwaysAndThePond()
+    {
+        yield return null;
+        var game = GameManager.Instance;
+        game.ToMenu();
+        game.StartFreeRoam();
+        yield return null;
+        var world = game.World;
+        const float road = PolicePursuit.Gameplay.OpenWorld.Road, pitch = PolicePursuit.Gameplay.OpenWorld.Pitch;
+        const int blocks = PolicePursuit.Gameplay.OpenWorld.Blocks;
+        float wall = PolicePursuit.Gameplay.OpenWorld.Edge - 0.5f, walk = PolicePursuit.Gameplay.Pedestrian.WalkHalf;
+        var park = PolicePursuit.Gameplay.OpenWorld.ParkCentre;
+        int strip = 0, benches = 0, hydrants = 0;
+        foreach (Transform t in world.transform)
+        {
+            if (t.name != PolicePursuit.Gameplay.OpenWorld.PropName) continue;
+            Assert.IsNotNull(t.GetComponentInChildren<Renderer>().sharedMaterial.mainTexture, "textured");
+            var b = t.GetComponentInChildren<Collider>().bounds;
+            b.center -= world.transform.position;
+            Assert.Less(Mathf.Max(Mathf.Abs(b.min.x), Mathf.Abs(b.max.x), Mathf.Abs(b.min.z), Mathf.Abs(b.max.z)), wall, "inside the walls");
+
+            // Off every road band, except the hydrants, which stand at the wall beyond the spike-strip zone.
+            float nearestEW = float.MaxValue, nearestNS = float.MaxValue;
+            for (int i = 0; i <= blocks; i++)
+            {
+                float at = (i - blocks / 2f) * pitch;
+                nearestEW = Mathf.Min(nearestEW, Mathf.Max(0, Mathf.Abs(b.center.z - at) - b.extents.z));
+                nearestNS = Mathf.Min(nearestNS, Mathf.Max(0, Mathf.Abs(b.center.x - at) - b.extents.x));
+            }
+            bool inPark = Mathf.Abs(b.center.x - park.x) < pitch / 2 && Mathf.Abs(b.center.z - park.z) < pitch / 2;
+            if (inPark)
+            {
+                benches++;
+                Assert.Less(Mathf.Max(Mathf.Abs(b.max.x - park.x), Mathf.Abs(b.min.x - park.x), Mathf.Abs(b.max.z - park.z),
+                    Mathf.Abs(b.min.z - park.z)), PolicePursuit.Gameplay.OpenWorld.FenceHalf, "inside the park fence");
+                Assert.IsFalse(PolicePursuit.Gameplay.OpenWorld.InWater(b.center), "not in the pond");
+            }
+            else if (nearestEW < road / 2 || nearestNS < road / 2)
+            {
+                hydrants++;
+                Assert.GreaterOrEqual(Mathf.Min(nearestEW, nearestNS), 6f, "beyond the lane spike strips (6 m out)");
+                float midBlock = Mathf.Abs(Mathf.Repeat(b.center.x, pitch) - pitch / 2);
+                Assert.Greater(midBlock, 4, "clear of a roadblock at mid-block");
+            }
+            else strip++;
+
+            // Not on the pedestrians' walking ring round the nearest block.
+            var block = new Vector3((Mathf.Floor(b.center.x / pitch) + 0.5f) * pitch, 0, (Mathf.Floor(b.center.z / pitch) + 0.5f) * pitch);
+            float near = float.MaxValue, far = 0;
+            foreach (var c in new[] { new Vector2(b.min.x, b.min.z), new Vector2(b.min.x, b.max.z), new Vector2(b.max.x, b.min.z), new Vector2(b.max.x, b.max.z) })
+            {
+                float d = Mathf.Max(Mathf.Abs(c.x - block.x), Mathf.Abs(c.y - block.z));
+                near = Mathf.Min(near, d);
+                far = Mathf.Max(far, d);
+            }
+            Assert.IsTrue(far < walk - 0.25f || near > walk + 0.25f, $"{t.name} at {b.center} is off the walkway");
+        }
+        Assert.AreEqual(8, strip, "a dumpster or barrier in each free spot by the wall");
+        Assert.AreEqual(4, benches, "benches in the park");
+        Assert.AreEqual(4, hydrants, "hydrants by the buildings");
+    }
+
+    // GUI G1: nitro is real gameplay (master prompt: no fake HUD values).
+    [UnityTest]
+    public IEnumerator NitroBoostsDrainsAndRefills()
+    {
+        yield return null;
+        var game = GameManager.Instance;
+        game.ToMenu();
+        game.StartFreeRoam();
+        var world = game.World;
+        world.Police.Target = null;
+        var car = world.Car;
+        float top = PolicePursuit.Gameplay.VehicleController.TopSpeed;
+        Assert.AreEqual(1f, world.Nitro, "a fresh start has a full bottle");
+
+        for (float t = 0; t < 1; t += Time.deltaTime) { car.Pedal = 1; world.NitroHeld = true; yield return null; }
+        Assert.IsTrue(world.Boosting, "gas and NITRO held: boosting");
+        Assert.AreEqual(PolicePursuit.Gameplay.OpenWorld.NitroTorque, car.TorqueScale);
+        Assert.AreEqual(top * PolicePursuit.Gameplay.OpenWorld.NitroTop, car.SpeedLimit, 0.01f, "a higher top speed while it burns");
+        Assert.Less(world.Nitro, 0.9f, "the bottle drains");
+
+        for (float t = 0; t < PolicePursuit.Gameplay.OpenWorld.NitroFor + 1 && world.Nitro > 0; t += Time.deltaTime)
+        { car.Pedal = 1; world.NitroHeld = true; yield return null; }
+        car.Pedal = 1;
+        world.NitroHeld = true;
+        yield return null;
+        Assert.AreEqual(0f, world.Nitro, "empty after NitroFor seconds, and no refill while still held");
+        Assert.IsFalse(world.Boosting, "no boost on an empty bottle");
+        Assert.AreEqual(top, car.SpeedLimit, 0.01f);
+
+        car.Pedal = 0;
+        world.NitroHeld = false;
+        yield return new WaitForSeconds(1);
+        Assert.Greater(world.Nitro, 0.02f, "refills when not in use");
+        Assert.AreEqual(1f, car.TorqueScale);
+
+        world.Restart();
+        yield return null;
+        Assert.AreEqual(1f, world.Nitro, "a restart fills it again");
+        car.Pedal = 0;
+        world.NitroHeld = true;
+        yield return null;
+        Assert.IsFalse(world.Boosting, "no boost without the gas");
+    }
+
+    // GUI G1: the dashboard shows the car's own speed, gear and engine speed, and only while driving.
+    [UnityTest]
+    public IEnumerator DashboardFollowsTheCar()
+    {
+        yield return null;
+        var game = GameManager.Instance;
+        game.ToMenu();
+        game.StartFreeRoam();
+        var world = game.World;
+        world.Police.Target = null;
+        var ui = Object.FindFirstObjectByType<PolicePursuit.UI.GameUI>();
+        yield return null;
+        Assert.IsTrue(ui.Dashboard.gameObject.activeInHierarchy, "dashboard while driving");
+        Assert.AreEqual("N", ui.DashGear.text, "standing, no gas: neutral");
+
+        yield return Drive(world.Car, 1, 3);
+        world.Car.Pedal = 1;
+        yield return null;
+        Assert.AreEqual(Mathf.RoundToInt(world.Car.SpeedKmh).ToString(), ui.DashSpeed.text);
+        Assert.AreEqual(PolicePursuit.UI.GameUI.GearLabel(world.Car.Speed, 1), ui.DashGear.text);
+        Assert.AreNotEqual("N", ui.DashGear.text);
+        Assert.Greater(ui.RpmLit, 0, "engine speed lamps light up");
+
+        for (float t = 0; t < 6 && world.Car.Speed > 0.5f; t += Time.deltaTime) { world.Car.Pedal = -1; yield return null; }
+        world.Car.Pedal = 0;
+        for (int i = 0; i < 10; i++) yield return null;
+        Assert.IsTrue(world.ExitCar());
+        yield return null;
+        Assert.IsFalse(ui.Dashboard.gameObject.activeInHierarchy, "no dashboard on foot");
+    }
+
+    // GUI G1: the open world pauses like the endless run, and Restart in the pause menu restarts the mission.
+    [UnityTest]
+    public IEnumerator OpenWorldPausesResumesAndRestarts()
+    {
+        yield return null;
+        var game = GameManager.Instance;
+        game.ToMenu();
+        game.StartMission(PolicePursuit.Gameplay.Mission.Role.Police);
+        var world = game.World;
+        var first = world.Mission;
+        yield return new WaitForSeconds(0.5f);
+
+        game.Pause();
+        Assert.AreEqual(GameState.Pause, game.State);
+        Assert.AreEqual(GameState.FreeRoam, game.PausedFrom);
+        Assert.AreEqual(0f, Time.timeScale);
+        Assert.IsNotNull(GameObject.Find("Pause"));
+        yield return null; // the frame it was paused in had already measured its time
+        float clock = first.Elapsed;
+        yield return null;
+        Assert.AreEqual(clock, first.Elapsed, "the mission clock stops");
+
+        game.Resume();
+        Assert.AreEqual(GameState.FreeRoam, game.State);
+        Assert.AreEqual(1f, Time.timeScale);
+        Assert.AreSame(first, world.Mission, "resume carries on the same attempt");
+
+        game.Pause();
+        game.RestartFromPause();
+        Assert.AreEqual(GameState.FreeRoam, game.State);
+        Assert.AreEqual(1f, Time.timeScale);
+        Assert.AreNotSame(first, world.Mission, "restart is a fresh attempt");
+        Assert.AreEqual(0f, world.Mission.Elapsed);
+    }
+
+    [UnityTest]
+    public IEnumerator CameraSwitchCyclesChaseFarAndBonnet()
+    {
+        yield return null;
+        var game = GameManager.Instance;
+        game.ToMenu();
+        game.StartFreeRoam();
+        var world = game.World;
+        world.Police.Target = null;
+        Assert.AreEqual(PolicePursuit.Gameplay.OpenWorld.View.Chase, world.CameraView);
+        world.CycleCamera();
+        Assert.AreEqual(PolicePursuit.Gameplay.OpenWorld.View.Far, world.CameraView);
+        world.CycleCamera();
+        Assert.AreEqual(PolicePursuit.Gameplay.OpenWorld.View.Bonnet, world.CameraView);
+        world.SnapCamera();
+        yield return null;
+        Assert.Less(Vector3.Distance(Camera.main.transform.position, world.Car.transform.position), 2, "the bonnet view sits on the car");
+        world.CycleCamera();
+        Assert.AreEqual(PolicePursuit.Gameplay.OpenWorld.View.Chase, world.CameraView, "and back round to the chase view");
+    }
+
+    [UnityTest]
+    public IEnumerator PoliceAndEscapeModesOfferOneSide()
+    {
+        yield return null;
+        var game = GameManager.Instance;
+        game.ToMenu();
+        var ui = Object.FindFirstObjectByType<PolicePursuit.UI.GameUI>();
+        ui.OpenMissions(PolicePursuit.Gameplay.Mission.Role.Police);
+        ui.OpenMission(PolicePursuit.Gameplay.PrisonBreak.MissionId);
+        Assert.IsNotNull(GameObject.Find("Button Play as Police"));
+        var intro = GameObject.Find("Mission intro").GetComponentsInChildren<TMPro.TMP_Text>();
+        Assert.IsFalse(System.Array.Exists(intro, x => x.text == "Play as Prisoner"), "police mode offers the police side only");
+
+        ui.OpenMissions(PolicePursuit.Gameplay.Mission.Role.Prisoner);
+        ui.OpenMission(PolicePursuit.Gameplay.PrisonBreak.MissionId);
+        Assert.IsNull(GameObject.Find("Button Play as Police"), "escape mode hides the police side");
+        intro = GameObject.Find("Mission intro").GetComponentsInChildren<TMPro.TMP_Text>();
+        Assert.IsTrue(System.Array.Exists(intro, x => x.text == "Play as Prisoner"));
+        game.ToMenu();
+    }
+
+    // GUI G2: the police pursuit HUD shows the mission's own values.
+    [UnityTest]
+    public IEnumerator PoliceHudShowsTargetRadioProgressAndGoal()
+    {
+        yield return null;
+        var game = GameManager.Instance;
+        game.ToMenu();
+        game.StartMission(PolicePursuit.Gameplay.Mission.Create(PolicePursuit.Gameplay.DowntownPursuit.MissionId,
+            PolicePursuit.Gameplay.Mission.Role.Police));
+        var world = game.World;
+        var m = world.Mission;
+        var ui = Object.FindFirstObjectByType<PolicePursuit.UI.GameUI>();
+        yield return null;
+        yield return null;
+        Assert.AreSame(PolicePursuit.UI.UITheme.Police, ui.Theme);
+        Assert.AreEqual("Respond to the alarm (green)", ui.ObjectiveText.text);
+        Assert.That(ui.TimerText.text, Is.EqualTo("4:00").Or.EqualTo("3:59"), "the mission clock");
+        Assert.IsTrue(ui.RadioPanel.activeSelf, "dispatch is talking");
+        Assert.AreEqual("DISPATCH", ui.RadioWho.text);
+        StringAssert.StartsWith("silent alarm", ui.RadioLine.text);
+        Assert.AreEqual(1, ui.MapPadCount, "the store's pad is on the map");
+        StringAssert.StartsWith("TARGET", ui.StatusText.text);
+        StringAssert.Contains("STOPPED", ui.StatusText.text, "the getaway car waits");
+        Assert.AreEqual(0, ui.StarsLit, "no wanted level when you are the police");
+        Assert.AreEqual(0f, ui.ProgressFill.anchorMax.x, 0.01f);
+
+        world.Car.Place(PolicePursuit.Gameplay.DowntownPursuit.ApproachFrom + Vector3.up * 0.6f, 0);
+        for (float t = 0; t < 2 && m.Step == 0; t += Time.deltaTime) yield return null;
+        yield return null;
+        Assert.AreEqual(1f / 3, ui.ProgressFill.anchorMax.x, 0.02f, "one of three stages done");
+        Assert.AreEqual(0, ui.MapPadCount, "no goal pad while chasing");
+    }
+
+    // GUI G2: running from the police shows them, the wanted stars and what is ahead.
+    [UnityTest]
+    public IEnumerator EscapeHudShowsPoliceStarsAndRoadblocks()
+    {
+        yield return null;
+        var game = GameManager.Instance;
+        game.ToMenu();
+        game.StartMission(PolicePursuit.Gameplay.Mission.Create(PolicePursuit.Gameplay.DowntownPursuit.MissionId,
+            PolicePursuit.Gameplay.Mission.Role.Prisoner));
+        var world = game.World;
+        var ui = Object.FindFirstObjectByType<PolicePursuit.UI.GameUI>();
+        yield return null;
+        Assert.AreSame(PolicePursuit.UI.UITheme.Escape, ui.Theme);
+        StringAssert.StartsWith("POLICE", ui.StatusText.text);
+
+        world.ChaseTime = 65;
+        yield return null;
+        Assert.AreEqual(world.Wanted, ui.StarsLit);
+        Assert.AreEqual(3, ui.StarsLit, "65 s of chase: three stars");
+
+        world.Car.Place(PolicePursuit.Gameplay.OpenWorld.Spawn, 0); // centre crossroads, facing north
+        world.Block.Spawn(new Vector2Int(2, 3), new Vector2Int(2, 4)); // across the road ahead
+        yield return null;
+        yield return null;
+        StringAssert.StartsWith("ROADBLOCK AHEAD", ui.AlertText.text);
+        StringAssert.EndsWith("+ SPIKES", ui.AlertText.text, "with the strip it lays in front of it");
+        Assert.IsTrue(ui.MapBlock.gameObject.activeSelf, "and on the map");
+
+        world.Car.Place(PolicePursuit.Gameplay.DowntownPursuit.Yard + Vector3.up * 0.6f, 0);
+        for (float t = 0; t < 2 && world.Mission.Step == 0; t += Time.deltaTime) yield return null;
+        yield return null;
+        Assert.GreaterOrEqual(ui.ProgressFill.anchorMax.x, 1f / 3 - 0.02f, "the bag is dropped: a third of the escape");
+        game.StartFreeRoam();
+        yield return null;
+        Assert.AreSame(PolicePursuit.UI.UITheme.Roam, ui.Theme);
+        Assert.IsFalse(ui.ProgressFill.parent.gameObject.activeSelf, "no mission progress in free roam");
+    }
+
+    // GUI G3: the on-foot HUD shows the weapon, the opponent near you, the punch chain and the guard.
+    [UnityTest]
+    public IEnumerator OnFootHudShowsWeaponOpponentComboAndGuard()
+    {
+        yield return null;
+        var game = GameManager.Instance;
+        game.ToMenu();
+        game.StartFreeRoam();
+        var world = game.World;
+        world.Police.Target = null;
+        var ui = Object.FindFirstObjectByType<PolicePursuit.UI.GameUI>();
+        Assert.IsTrue(world.ExitCar());
+        yield return null;
+        yield return null;
+        Assert.AreEqual("PULSE PISTOL", ui.WeaponName.text);
+        Assert.AreEqual("12 / 12", ui.WeaponAmmo.text);
+        Assert.IsFalse(ui.OpponentCard.activeSelf, "nobody near the start");
+
+        Assert.IsTrue(world.Shoot());
+        yield return null;
+        Assert.AreEqual("11 / 12", ui.WeaponAmmo.text);
+        world.Gun.Reload();
+        yield return null;
+        yield return null;
+        Assert.Greater(ui.ReloadFill.anchorMax.x, 0, "the reload bar fills");
+
+        var suspect = world.Suspect;
+        world.Walker.Place(suspect.transform.position - Vector3.forward * 4, 0);
+        yield return null;
+        yield return null;
+        Assert.IsTrue(ui.OpponentCard.activeSelf, "the card shows for someone close");
+        Assert.AreEqual("SUSPECT", ui.OpponentName.text);
+        Assert.AreEqual("ARMED", ui.OpponentState.text);
+        Assert.AreEqual(1f, ui.OpponentHealth.anchorMax.x, 0.01f);
+        suspect.Health.TakeDamage(70);
+        yield return null;
+        Assert.AreEqual("HANDS UP", ui.OpponentState.text, "70 damage: they give up");
+        Assert.AreEqual(suspect.Health.Current / suspect.Health.Max, ui.OpponentHealth.anchorMax.x, 0.01f);
+
+        Assert.IsTrue(world.Melee.LightAttack());
+        yield return null;
+        Assert.AreEqual(1, ui.ComboLit, "first punch of a chain");
+        for (float t = 0; t < 2 && world.Melee.Busy; t += Time.deltaTime) yield return null;
+        // Hold the real BLOCK button (the HUD sets the block from it every frame).
+        var blockButton = GameObject.Find("Button BLOCK");
+        var touch = new UnityEngine.EventSystems.PointerEventData(UnityEngine.EventSystems.EventSystem.current);
+        UnityEngine.EventSystems.ExecuteEvents.Execute(blockButton, touch, UnityEngine.EventSystems.ExecuteEvents.pointerDownHandler);
+        yield return null;
+        yield return null;
+        Assert.IsTrue(world.Melee.Blocking);
+        Assert.IsTrue(ui.GuardLabel.activeSelf, "GUARD while blocking");
+        UnityEngine.EventSystems.ExecuteEvents.Execute(blockButton, touch, UnityEngine.EventSystems.ExecuteEvents.pointerUpHandler);
+        yield return null;
+        yield return null;
+        Assert.IsFalse(ui.GuardLabel.activeSelf, "and gone when let go");
+
+        world.Walker.Place(world.Car.transform.position - world.Car.transform.right * 2, 0);
+        yield return null;
+        Assert.IsTrue(world.EnterCar());
+        yield return null;
+        Assert.IsFalse(ui.OpponentCard.activeSelf, "no opponent card while driving");
+    }
+
+    // GUI G3: the result screen shows the outcome, rewards and progression, and what a first win opened.
+    [UnityTest]
+    public IEnumerator ResultScreenShowsRewardsAndUnlock()
+    {
+        yield return null;
+        var game = GameManager.Instance;
+        game.ToMenu();
+        var save = SaveData.Load(SaveData.DefaultPath);
+        save.missionsWon.Clear();
+        save.Save(SaveData.DefaultPath);
+        var ui = Object.FindFirstObjectByType<PolicePursuit.UI.GameUI>();
+
+        game.StartMission(PolicePursuit.Gameplay.Mission.Role.Prisoner);
+        var world = game.World;
+        world.Police.Target = null;
+        yield return null;
+        world.Car.Place(PolicePursuit.Gameplay.PrisonBreak.Garage + Vector3.up * 0.6f, 0);
+        for (float t = 0; t < 2 && world.Mission.Step == 0; t += Time.deltaTime) yield return null;
+        world.Police.Target = null;
+        world.Walker.Place(PolicePursuit.Gameplay.PrisonBreak.Safehouse, 0);
+        for (float t = 0; t < 2 && game.State != GameState.MissionResult; t += Time.unscaledDeltaTime) yield return null;
+        Assert.AreEqual(GameState.MissionResult, game.State);
+        Assert.AreEqual("MISSION COMPLETE", ui.ResultTitle.text);
+        Assert.AreEqual("+500", ui.ResultReward.text);
+        Assert.AreEqual("NEW MISSION UNLOCKED: DOWNTOWN PURSUIT", ui.ResultUnlock.text, "the first win opens Mission 2");
+        Assert.IsNotNull(GameObject.Find("Button NEXT MISSION"));
+        Assert.IsNull(GameObject.Find("Button From checkpoint"));
+
+        game.StartMission(PolicePursuit.Gameplay.Mission.Role.Prisoner); // win it again: nothing new opens
+        world.Police.Target = null;
+        yield return null;
+        world.Mission.End(PolicePursuit.Gameplay.Mission.Outcome.Busted);
+        for (float t = 0; t < 2 && game.State != GameState.MissionResult; t += Time.unscaledDeltaTime) yield return null;
+        Assert.AreEqual("MISSION FAILED", ui.ResultTitle.text);
+        Assert.AreEqual("-", ui.ResultReward.text, "no reward for a failed attempt");
+        Assert.AreEqual("", ui.ResultUnlock.text);
+        Assert.IsNull(GameObject.Find("Button NEXT MISSION"));
+        game.ToMenu();
+    }
+
+    // GUI G4: the garage shows the car in the 3D showroom, and upgrades and paint change the car you drive.
+    [UnityTest]
+    public IEnumerator GarageShowroomUpgradesAndPaint()
+    {
+        yield return null;
+        var game = GameManager.Instance;
+        game.ToMenu();
+        var save = SaveData.Load(SaveData.DefaultPath);
+        save.coins = 1000;
+        save.selectedCar = "starter";
+        save.upgrades.Clear();
+        save.paints.Clear();
+        save.Save(SaveData.DefaultPath);
+        game.ApplySelectedCar();
+        var ui = Object.FindFirstObjectByType<PolicePursuit.UI.GameUI>();
+        // The showroom's camera is the first extra camera; newer editors' URP logs an editor-only shader error the first
+        // time one renders (never in a build). Let that one through, fail on any other error.
+        LogAssert.ignoreFailingMessages = true;
+        var errors = new System.Collections.Generic.List<string>();
+        Application.LogCallback watch = (message, stack, type) =>
+        {
+            if ((type == LogType.Error || type == LogType.Exception) && !message.Contains(".urtshader")) errors.Add(message);
+        };
+        Application.logMessageReceived += watch;
+        try
+        {
+            GameObject.Find("Button GARAGE").GetComponent<UnityEngine.UI.Button>().onClick.Invoke();
+            yield return null;
+            Assert.IsTrue(ui.Showroom.gameObject.activeSelf, "the showroom runs while the garage is open");
+            Assert.AreSame(ui.Showroom.Texture, GameObject.Find("Showroom view").GetComponent<UnityEngine.UI.RawImage>().texture);
+            Assert.AreEqual("NEON RUNNER", ui.GarageName.text);
+            Assert.AreEqual("SELECTED", ui.GarageStatus.text);
+            Assert.AreEqual("108 km/h", ui.StatValues[0].text);
+            Assert.AreEqual("+300", ui.UpgradeLabels[0].text);
+
+            float yaw = ui.Showroom.Yaw;
+            ui.Showroom.Turn(40);
+            yield return null;
+            Assert.AreEqual(yaw + 40, ui.Showroom.Yaw, 1, "dragging turns the car");
+
+            ui.BuyUpgrade(Upgrade.Engine);
+            Assert.AreEqual(700, SaveData.Load(SaveData.DefaultPath).coins);
+            Assert.AreEqual("111 km/h", ui.StatValues[0].text, "30 m/s +3%");
+            Assert.AreEqual(30 * 1.03f, game.Player.TopSpeed, 0.001f, "the car you drive is upgraded");
+            Assert.AreEqual("+700", ui.UpgradeLabels[0].text);
+
+            ui.SetPaint(1);
+            Assert.AreEqual(PolicePursuit.Gameplay.Shapes.Hex(Upgrades.Paints[0]), ui.Showroom.Paint);
+            Assert.AreEqual(Upgrades.Paints[0], game.Player.Spec.Color, "and repainted");
+
+            ui.ShowCar(1); // Alley Cat, locked
+            StringAssert.StartsWith("LOCKED", ui.GarageStatus.text);
+            Assert.IsFalse(ui.UpgradeButtons[0].interactable, "no upgrades on a locked car");
+            Assert.IsFalse(ui.PaintChips[1].interactable, "no paint either");
+            Assert.AreEqual(PolicePursuit.Gameplay.Shapes.Hex(CarList.Get("hatch").Color), ui.Showroom.Paint);
+
+            game.ToMenu();
+            Assert.IsFalse(ui.Showroom.gameObject.activeSelf, "and switched off with the garage");
+            CollectionAssert.IsEmpty(errors, "no other errors");
+        }
+        finally
+        {
+            Application.logMessageReceived -= watch;
+            LogAssert.ignoreFailingMessages = false;
+            var clean = SaveData.Load(SaveData.DefaultPath);
+            clean.upgrades.Clear();
+            clean.paints.Clear();
+            clean.Save(SaveData.DefaultPath);
+            game.ApplySelectedCar();
+        }
+    }
+
+    // GUI G5: the splash, logo and loading screens play over a paused game, build the city, then hand over; a tap skips.
+    [UnityTest]
+    public IEnumerator IntroPlaysBuildsTheCityAndHandsOver()
+    {
+        yield return null;
+        var game = GameManager.Instance;
+        game.ToMenu();
+        var ui = Object.FindFirstObjectByType<PolicePursuit.UI.GameUI>();
+        ui.PlayIntro();
+        Assert.AreEqual(PolicePursuit.UI.GameUI.IntroPhase.Splash, ui.Intro);
+        Assert.IsNotNull(GameObject.Find("Intro"));
+        yield return null;
+        Assert.AreEqual(1f, GameObject.Find("Intro").GetComponent<CanvasGroup>().alpha, "the intro is visible, not see-through");
+        // What the device autotest waits for before its splash screenshot: the splash has faded in.
+        while (ui.Intro == PolicePursuit.UI.GameUI.IntroPhase.Splash && ui.PhaseTime < PolicePursuit.UI.GameUI.FadeFor + 0.1f) yield return null;
+        Assert.AreEqual(PolicePursuit.UI.GameUI.IntroPhase.Splash, ui.Intro);
+        Assert.AreEqual(1f, GameObject.Find("Splash").GetComponent<CanvasGroup>().alpha, 0.01f, "the splash has faded in");
+        var seen = new System.Collections.Generic.HashSet<PolicePursuit.UI.GameUI.IntroPhase>();
+        for (float t = 0; t < 10 && ui.Intro != PolicePursuit.UI.GameUI.IntroPhase.Done; t += Time.unscaledDeltaTime)
+        {
+            seen.Add(ui.Intro);
+            yield return null;
+        }
+        Assert.AreEqual(PolicePursuit.UI.GameUI.IntroPhase.Done, ui.Intro);
+        Assert.IsTrue(seen.Contains(PolicePursuit.UI.GameUI.IntroPhase.Logo), "the logo shows between the splash and loading");
+        Assert.AreEqual(1f, ui.LoadProgress);
+        Assert.AreEqual("READY", ui.LoadStage.text);
+        Assert.IsNotNull(game.World, "the city is built during loading");
+        Assert.IsNull(GameObject.Find("Intro"), "and the intro is gone");
+        Assert.AreEqual(GameState.Menu, game.State, "it does not change what the game shows");
+        Assert.AreEqual(1f, Time.timeScale);
+
+        ui.PlayIntro();
+        yield return null;
+        GameObject.Find("Intro").GetComponent<UnityEngine.UI.Button>().onClick.Invoke(); // a tap
+        for (float t = 0; t < 2 && ui.Intro != PolicePursuit.UI.GameUI.IntroPhase.Done; t += Time.unscaledDeltaTime) yield return null;
+        Assert.AreEqual(PolicePursuit.UI.GameUI.IntroPhase.Done, ui.Intro, "a tap skips ahead");
+    }
+
+    // GUI G5: the tabbed settings save at once and change the game: driving view, look sensitivity, reduced motion.
+    [UnityTest]
+    public IEnumerator SettingsTabsSaveAndApply()
+    {
+        yield return null;
+        var game = GameManager.Instance;
+        game.ToMenu();
+        var ui = Object.FindFirstObjectByType<PolicePursuit.UI.GameUI>();
+        var before = SaveData.Load(SaveData.DefaultPath);
+        try
+        {
+            GameObject.Find("Button SETTINGS").GetComponent<UnityEngine.UI.Button>().onClick.Invoke();
+            Assert.IsNotNull(GameObject.Find("Settings"));
+            Assert.AreEqual(6, PolicePursuit.UI.GameUI.TabNames.Length);
+            ui.ShowTab(3); // camera
+            Assert.IsNotNull(GameObject.Find("CAMERA page"));
+            Assert.IsNull(GameObject.Find("GRAPHICS page"), "one tab at a time");
+            StringAssert.StartsWith("Driving view: Chase", ui.CameraViewButton.text);
+            ui.CameraViewButton.transform.parent.GetComponent<UnityEngine.UI.Button>().onClick.Invoke();
+            StringAssert.StartsWith("Driving view: Far", ui.CameraViewButton.text);
+            Assert.AreEqual(1, SaveData.Load(SaveData.DefaultPath).cameraView, "saved at once");
+            ui.LookSlider.value = 1.8f;
+            Assert.AreEqual(1.8f, SaveData.Load(SaveData.DefaultPath).lookSensitivity, 0.001f);
+
+            ui.ShowTab(4); // accessibility
+            ui.ReducedMotionButton.transform.parent.GetComponent<UnityEngine.UI.Button>().onClick.Invoke();
+            Assert.IsTrue(PolicePursuit.UI.Style.ReducedMotion);
+            StringAssert.EndsWith("On", ui.ReducedMotionButton.text);
+
+            game.StartFreeRoam();
+            yield return null;
+            Assert.AreEqual(PolicePursuit.Gameplay.OpenWorld.View.Far, game.World.CameraView, "a drive starts in the chosen view");
+            game.Pause();
+            yield return null;
+            Assert.AreEqual(1f, GameObject.Find("Pause").GetComponent<CanvasGroup>().alpha, "no fade with reduced motion");
+            game.Resume();
+        }
+        finally
+        {
+            before.Save(SaveData.DefaultPath);
+            game.ApplySettings(before);
+            game.ToMenu();
+        }
+    }
+
+    [UnityTest]
+    public IEnumerator HudBarsAndMiniMapFollowTheGame()
+    {
+        yield return null;
+        var game = GameManager.Instance;
+        game.ToMenu();
+        game.StartFreeRoam();
+        yield return null;
+        yield return null;
+        var world = game.World;
+        world.Police.Target = null;
+        var ui = Object.FindFirstObjectByType<PolicePursuit.UI.GameUI>();
+
+        // Driving: the car's condition shows; health and stamina do not.
+        Assert.IsTrue(ui.CarFill.parent.gameObject.activeInHierarchy, "car bar while driving");
+        Assert.IsFalse(ui.HealthFill.parent.gameObject.activeInHierarchy);
+        Assert.AreEqual(1f, ui.CarFill.anchorMax.x, 0.01f, "a fresh car is full");
+
+        // The map dots follow you and the police; no escapee outside a mission.
+        Assert.AreEqual(PolicePursuit.UI.GameUI.MapPoint(world, world.Car.transform.position), ui.MapPlayer.anchoredPosition);
+        Assert.Less(ui.MapPlayer.anchoredPosition.magnitude, PolicePursuit.UI.GameUI.MapSize, "on the map");
+        Assert.IsTrue(ui.MapPolice.gameObject.activeSelf);
+        Assert.AreEqual(PolicePursuit.UI.GameUI.MapPoint(world, world.Police.transform.position).x, ui.MapPolice.anchoredPosition.x, 0.01f);
+        Assert.IsFalse(ui.MapFleer.gameObject.activeSelf, "no escapee in free roam");
+        var before = ui.MapPlayer.anchoredPosition;
+        yield return Drive(world.Car, 1, 1.5f);
+        Assert.Greater(Vector2.Distance(before, ui.MapPlayer.anchoredPosition), 1, "your dot moves as you drive");
+
+        // On foot: health and stamina show, and drop when hurt or tired.
+        for (float t = 0; t < 6 && world.Car.Speed > 0.5f; t += Time.deltaTime) { world.Car.Pedal = -1; yield return null; }
+        world.Car.Pedal = 0; // held longer, the brake would reverse
+        for (int i = 0; i < 10; i++) yield return null;
+        Assert.IsTrue(world.ExitCar());
+        yield return null;
+        Assert.IsTrue(ui.HealthFill.parent.gameObject.activeInHierarchy, "health bar on foot");
+        Assert.IsFalse(ui.CarFill.parent.gameObject.activeInHierarchy);
+        world.PlayerHealth.TakeDamage(world.PlayerHealth.Max / 2);
+        yield return null;
+        Assert.AreEqual(0.5f, ui.HealthFill.anchorMax.x, 0.02f, "half health, half a bar");
+
+        game.StartMission(PolicePursuit.Gameplay.Mission.Role.Police);
+        yield return null;
+        yield return null;
+        Assert.IsTrue(ui.MapFleer.gameObject.activeSelf, "the escapee shows on the map in the mission");
+    }
+
+    [UnityTest]
+    public IEnumerator LeftHandedAndLargerButtonsKeepTheirGaps()
+    {
+        yield return null;
+        var game = GameManager.Instance;
+        game.ToMenu();
+        game.StartFreeRoam();
+        yield return null;
+        void SetLayout(bool left, float scale)
+        {
+            var s = SaveData.Load(SaveData.DefaultPath);
+            s.leftHanded = left;
+            s.buttonScale = scale;
+            s.Save(SaveData.DefaultPath);
+            game.ApplySettings(s);
+        }
+        RectTransform Find(string name)
+        {
+            foreach (var r in GameObject.Find("RoamHud").GetComponentsInChildren<RectTransform>(true)) if (r.name == name) return r;
+            return null;
+        }
+        var fire = Find("Button FIRE");
+        var stick = Find("Stick");
+        try
+        {
+            SetLayout(true, 1.25f);
+            yield return null;
+            yield return null;
+            Assert.AreEqual(0f, fire.anchorMin.x, "FIRE moves to the left side");
+            Assert.Greater(fire.anchoredPosition.x, 0, "measured in from the left edge");
+            Assert.AreEqual(1f, stick.anchorMin.x, "the stick moves to the right side");
+            Assert.AreEqual(1.25f, fire.localScale.x, 0.001f, "buttons 25% bigger");
+
+            // Gaps scale with the buttons: every on-foot button still at least 20 x 1.25 apart.
+            var rects = new System.Collections.Generic.List<(string, Rect)>();
+            foreach (var r in Find("Foot").GetComponentsInChildren<RectTransform>(true))
+                if (r.name.StartsWith("Button ") && r.anchorMin == Vector2.zero)
+                    rects.Add((r.name, new Rect(r.anchoredPosition, r.sizeDelta * r.localScale.x)));
+            Assert.AreEqual(8, rects.Count, "all eight on-foot buttons are bottom-left now");
+            for (int i = 0; i < rects.Count; i++)
+                for (int j = i + 1; j < rects.Count; j++)
+                {
+                    var (an, a) = rects[i];
+                    var (bn, b) = rects[j];
+                    float gap = Mathf.Max(Mathf.Max(a.xMin - b.xMax, b.xMin - a.xMax), Mathf.Max(a.yMin - b.yMax, b.yMin - a.yMax));
+                    Assert.GreaterOrEqual(gap, 24.9f, $"{an} and {bn} are too close");
+                }
+        }
+        finally { SetLayout(false, 1); }
+        yield return null;
+        yield return null;
+        Assert.AreEqual(1f, fire.anchorMin.x, "back on the right");
+        Assert.AreEqual(1f, fire.localScale.x, 0.001f);
+    }
+
+    [UnityTest]
+    public IEnumerator PlayerStateMachineFollowsThePlay()
+    {
+        yield return null;
+        var game = GameManager.Instance;
+        game.ToMenu();
+        game.StartFreeRoam();
+        yield return null;
+        var world = game.World;
+        world.Police.Target = null;
+        var states = world.States;
+        var seen = new System.Collections.Generic.List<PolicePursuit.Gameplay.PlayerState>();
+        states.Changed += (from, to) => seen.Add(to);
+        Assert.AreEqual(PolicePursuit.Gameplay.PlayerState.Driving, states.State);
+
+        Assert.IsTrue(world.ExitCar());
+        Assert.AreEqual(PolicePursuit.Gameplay.PlayerState.OnFoot, states.State);
+        Assert.Contains(PolicePursuit.Gameplay.PlayerState.ExitingVehicle, seen, "got out through ExitingVehicle");
+        Assert.IsTrue(world.OnFoot && world.Walker.gameObject.activeSelf, "the walker and the state agree");
+
+        Assert.IsTrue(world.Shoot());
+        yield return null;
+        Assert.AreEqual(PolicePursuit.Gameplay.PlayerState.RangedCombat, states.State, "a shot is ranged combat");
+        for (float t = 0; t < PolicePursuit.Gameplay.OpenWorld.ShootingFor + 0.5f && world.Gun.Reloading == false && states.State != PolicePursuit.Gameplay.PlayerState.OnFoot; t += Time.deltaTime) yield return null;
+        for (float t = 0; t < 5 && states.State != PolicePursuit.Gameplay.PlayerState.OnFoot; t += Time.deltaTime) yield return null;
+        Assert.AreEqual(PolicePursuit.Gameplay.PlayerState.OnFoot, states.State, "back to on foot after a moment");
+
+        Assert.IsTrue(world.Melee.LightAttack());
+        yield return null;
+        Assert.AreEqual(PolicePursuit.Gameplay.PlayerState.MeleeCombat, states.State, "a punch is melee combat");
+        Assert.IsFalse(world.CanEnter, "no getting in mid-strike");
+        for (float t = 0; t < 5 && states.State != PolicePursuit.Gameplay.PlayerState.OnFoot; t += Time.deltaTime) yield return null;
+        world.Walker.Place(world.Car.transform.position - world.Car.transform.right * 2f, 0);
+        yield return null;
+        Assert.IsTrue(world.EnterCar());
+        Assert.AreEqual(PolicePursuit.Gameplay.PlayerState.Driving, states.State);
+        Assert.Contains(PolicePursuit.Gameplay.PlayerState.EnteringVehicle, seen, "got in through EnteringVehicle");
+        Assert.IsFalse(world.Walker.gameObject.activeSelf);
+
+        // A mission bust is an end: nothing moves on until a retry.
+        game.StartMission(PolicePursuit.Gameplay.Mission.Role.Prisoner);
+        yield return null;
+        world = game.World;
+        Assert.AreEqual(PolicePursuit.Gameplay.PlayerState.Driving, world.States.State, "a mission starts in the car");
+        world.Mission.End(PolicePursuit.Gameplay.Mission.Outcome.Busted);
+        for (int i = 0; i < 3; i++) yield return null;
+        Assert.AreEqual(PolicePursuit.Gameplay.PlayerState.Captured, world.States.State);
+        Assert.IsFalse(world.ExitCar(), "no getting out once captured");
+        world.ResetCar();
+        Assert.AreEqual(PolicePursuit.Gameplay.PlayerState.Driving, world.States.State, "a fresh start");
+    }
+
+    [UnityTest]
+    public IEnumerator PropsAndParkedCarsDropDetailWithDistance()
+    {
+        yield return null;
+        var game = GameManager.Instance;
+        game.ToMenu();
+        game.StartFreeRoam();
+        yield return null;
+        int groups = 0;
+        foreach (Transform t in game.World.transform)
+        {
+            if (t.name != PolicePursuit.Gameplay.OpenWorld.PropName && t.name != PolicePursuit.Gameplay.OpenWorld.ParkedCarName) continue;
+            var group = t.GetComponent<LODGroup>();
+            Assert.IsNotNull(group, $"{t.name} has a LOD group");
+            var lods = group.GetLODs();
+            Assert.AreEqual(2, lods.Length, "full model, then the low copy, then nothing");
+            Assert.AreEqual(PolicePursuit.Gameplay.OpenWorld.LodCull, lods[1].screenRelativeTransitionHeight, 1e-4f, "culled when tiny");
+            int Triangles(LOD lod)
+            {
+                int n = 0;
+                foreach (var r in lod.renderers)
+                {
+                    var mesh = r.GetComponent<MeshFilter>().sharedMesh; // not readable: count indices, not triangles
+                    for (int s = 0; s < mesh.subMeshCount; s++) n += (int)mesh.GetIndexCount(s) / 3;
+                }
+                return n;
+            }
+            Assert.Less(Triangles(lods[1]), Triangles(lods[0]) / 2, "the far copy is much lighter");
+            groups++;
+        }
+        Assert.AreEqual(24, groups, "16 props and 8 parked cars");
+    }
+
+    [UnityTest]
+    public IEnumerator MotionBlurOnlyWhenTurnedOn()
+    {
+        yield return null;
+        var game = GameManager.Instance;
+        void SetBlur(bool on)
+        {
+            var s = SaveData.Load(SaveData.DefaultPath);
+            s.motionBlur = on;
+            s.Save(SaveData.DefaultPath);
+            game.ApplySettings(s);
+        }
+        var preset = game.Preset;
+        try
+        {
+            GraphicsPresets.Apply(GfxPreset.High);
+            SetBlur(false);
+            Assert.IsFalse(PolicePursuit.Gameplay.NightLook.MotionBlurOn, "off by default, even on High");
+            SetBlur(true);
+            Assert.IsTrue(PolicePursuit.Gameplay.NightLook.MotionBlurOn, "on when the player wants it");
+            GraphicsPresets.Apply(GfxPreset.Medium);
+            Assert.IsFalse(PolicePursuit.Gameplay.NightLook.MotionBlurOn, "never below High");
+        }
+        finally
+        {
+            SetBlur(false);
+            GraphicsPresets.Apply(preset);
+        }
+        yield return null;
     }
 }

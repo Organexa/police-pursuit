@@ -41,11 +41,25 @@ public class CoreTests
     public void WantedRisesEvery30Seconds(double seconds, int expected) =>
         Assert.AreEqual(expected, WantedLevel.ForDuration(seconds));
 
-    [TestCase(GfxPreset.Low, false, false)]
-    [TestCase(GfxPreset.Medium, true, false)]
-    [TestCase(GfxPreset.High, true, true)]
-    public void EffectsFollowThePreset(GfxPreset preset, bool bloom, bool blur) =>
-        Assert.AreEqual((bloom, blur), PolicePursuit.Gameplay.NightLook.Effects(preset));
+    // Motion blur is off unless the player turns it on, and then only on High and Ultra (master prompt section 5).
+    [TestCase(GfxPreset.Low, false, false, false)]
+    [TestCase(GfxPreset.Low, true, false, false)]
+    [TestCase(GfxPreset.Medium, true, true, false)]
+    [TestCase(GfxPreset.High, false, true, false)]
+    [TestCase(GfxPreset.High, true, true, true)]
+    [TestCase(GfxPreset.Ultra, false, true, false)]
+    [TestCase(GfxPreset.Ultra, true, true, true)]
+    public void EffectsFollowThePresetAndTheBlurSetting(GfxPreset preset, bool blurWanted, bool bloom, bool blur) =>
+        Assert.AreEqual((bloom, blur), PolicePursuit.Gameplay.NightLook.Effects(preset, blurWanted));
+
+    [Test]
+    public void UltraAddsCarsAndSmoothingAndIsNeverPickedForYou()
+    {
+        Assert.Greater(GraphicsPresets.MaxCars(GfxPreset.Ultra), GraphicsPresets.MaxCars(GfxPreset.High));
+        Assert.Greater(GraphicsPresets.Msaa(GfxPreset.Ultra), GraphicsPresets.Msaa(GfxPreset.High));
+        Assert.AreEqual(GraphicsPresets.Msaa(GfxPreset.High), 2, "the other presets keep the old smoothing");
+        Assert.AreEqual(GfxPreset.High, GraphicsPresets.Pick(65536, 16384), "even a huge phone gets High until measured");
+    }
 
     [TestCase(2048, 2048, GfxPreset.Low)]
     [TestCase(8192, 512, GfxPreset.Low)]
@@ -93,7 +107,79 @@ public class CoreTests
     class CarRow { public string id, name, color; public float top_speed_mps, handling, armor; public int price; public bool premium; }
 
     [System.Serializable]
-    class CarFile { public CarRow[] cars; }
+    class CarFile { public CarRow[] cars; public UpgradeRow upgrades; }
+
+    [System.Serializable]
+    class UpgradeRow { public int max_level; public int[] prices; public float engine_step, handling_step, armor_step, armor_max; }
+
+    [Test]
+    public void UpgradesMatchSharedFile()
+    {
+        var path = Path.Combine(Application.dataPath, "../../shared/cars.json");
+        var u = JsonUtility.FromJson<CarFile>(File.ReadAllText(path)).upgrades;
+        Assert.AreEqual(Upgrades.MaxLevel, u.max_level);
+        CollectionAssert.AreEqual(Upgrades.Prices, u.prices);
+        Assert.AreEqual(Upgrades.EngineStep, u.engine_step);
+        Assert.AreEqual(Upgrades.HandlingStep, u.handling_step);
+        Assert.AreEqual(Upgrades.ArmorStep, u.armor_step);
+        Assert.AreEqual(Upgrades.ArmorMax, u.armor_max);
+    }
+
+    [Test]
+    public void UpgradesCostCoinsStopAtTheTopAndChangeTheCar()
+    {
+        var starter = CarList.All[0];
+        var hatch = CarList.Get("hatch");
+        var save = new SaveData { coins = 3000 };
+        Assert.IsFalse(save.TryUpgrade(hatch, Upgrade.Engine), "not on a car you do not own");
+        for (int i = 0; i < Upgrades.MaxLevel; i++) Assert.IsTrue(save.TryUpgrade(starter, Upgrade.Engine));
+        Assert.AreEqual(3000 - 300 - 700 - 1500, save.coins);
+        Assert.AreEqual(3, save.Level(starter, Upgrade.Engine));
+        Assert.IsFalse(save.TryUpgrade(starter, Upgrade.Engine), "never past the top");
+        save.coins = 299;
+        Assert.IsFalse(save.TryUpgrade(starter, Upgrade.Handling), "299 coins: one short of the first level");
+        Assert.AreEqual(299, save.coins, "and nothing taken");
+        save.coins = 1000;
+        Assert.IsTrue(save.TryUpgrade(starter, Upgrade.Armor));
+        var driven = save.Driven(starter);
+        Assert.AreEqual(30 * 1.09f, driven.TopSpeed, 0.001f);
+        Assert.AreEqual(starter.Handling, driven.Handling, 0.001f);
+        Assert.AreEqual(0.05f, driven.Armor, 0.001f);
+        Assert.AreEqual(30f, starter.TopSpeed, "the list's car is untouched");
+        var heavy = Upgrades.Apply(CarList.Get("tank"), new CarUpgrades { armor = 3 }, 0);
+        Assert.AreEqual(Upgrades.ArmorMax, heavy.Armor, 0.001f, "armour is capped");
+        Assert.AreEqual(0, Upgrades.NextPrice(3));
+    }
+
+    [Test]
+    public void PaintIsFreeOnOwnedCarsAndSavesMergeTheHigherLevel()
+    {
+        var starter = CarList.All[0];
+        var save = new SaveData();
+        Assert.AreEqual(starter.Color, save.PaintFor(starter));
+        Assert.IsFalse(save.SetPaint(starter, 0x123456), "only the paint list");
+        Assert.IsFalse(save.SetPaint(CarList.Get("hatch"), Upgrades.Paints[0]), "only owned cars");
+        Assert.IsTrue(save.SetPaint(starter, Upgrades.Paints[0]));
+        Assert.AreEqual(Upgrades.Paints[0], save.Driven(starter).Color);
+        Assert.IsTrue(save.SetPaint(starter, starter.Color));
+        Assert.AreEqual(0, save.paints.Count, "back to its own colour: nothing stored");
+
+        save.upgrades.Add(new CarUpgrades { car = "starter", engine = 2, handling = 0, armor = 1 });
+        save.paints.Add(new CarPaint { car = "starter", color = Upgrades.Paints[1] });
+        var cloud = new SaveData();
+        cloud.upgrades.Add(new CarUpgrades { car = "starter", engine = 1, handling = 3, armor = 1 });
+        cloud.upgrades.Add(new CarUpgrades { car = "hatch", engine = 1 });
+        cloud.paints.Add(new CarPaint { car = "starter", color = Upgrades.Paints[2] });
+        cloud.paints.Add(new CarPaint { car = "hatch", color = Upgrades.Paints[3] });
+        save.Merge(cloud);
+        Assert.AreEqual(2, save.Level(starter, Upgrade.Engine));
+        Assert.AreEqual(3, save.Level(starter, Upgrade.Handling));
+        Assert.AreEqual(1, save.Level(CarList.Get("hatch"), Upgrade.Engine));
+        Assert.AreEqual(Upgrades.Paints[1], save.PaintFor(starter), "this phone's paint stays");
+        Assert.AreEqual(Upgrades.Paints[3], save.PaintFor(CarList.Get("hatch")), "the cloud's fills a gap");
+        save.Merge(new SaveData { upgrades = null, paints = null });
+        StringAssert.Contains("\"engine_level\":2", JsonUtility.ToJson(new QueuedRun { engine_level = 2 }), "runs tell the server the engine level");
+    }
 
     [Test]
     public void CarListMatchesSharedFile()
@@ -376,6 +462,26 @@ public class CoreTests
     }
 
     [Test]
+    public void MissionsUnlockInStoryOrderAndRetryFromTheStart()
+    {
+        var none = new System.Collections.Generic.List<string>();
+        Assert.IsTrue(Mission.Unlocked(PrisonBreak.MissionId, none));
+        Assert.IsFalse(Mission.Unlocked(DowntownPursuit.MissionId, none));
+        Assert.IsTrue(Mission.Unlocked(DowntownPursuit.MissionId, new System.Collections.Generic.List<string> { "midnight_prison_break_prisoner" }));
+        Assert.IsFalse(Mission.Unlocked("no_such_mission", none));
+        var m = Mission.Create(DowntownPursuit.MissionId, Mission.Role.Prisoner, 1, 42);
+        Assert.IsInstanceOf<DowntownPursuit>(m);
+        Assert.AreEqual("Robber", m.SideName(Mission.Role.Prisoner));
+        Assert.AreEqual(1, m.Step);
+        Assert.AreEqual(42f, m.Elapsed);
+        var fresh = m.Again(false);
+        Assert.AreEqual(0, fresh.Step);
+        Assert.AreEqual(0, fresh.Elapsed);
+        Assert.AreEqual(Mission.Role.Prisoner, fresh.Side);
+        Assert.IsInstanceOf<PrisonBreak>(Mission.Create(PrisonBreak.MissionId, Mission.Role.Police));
+    }
+
+    [Test]
     public void MissionsWonMergeAndFleeingPicksTheFarRoad()
     {
         var local = new SaveData();
@@ -594,6 +700,44 @@ public class CoreTests
     }
 
     [Test]
+    public void RadioLinesSplitTheSpeakerAndClocksCountDown()
+    {
+        Assert.AreEqual(("DISPATCH", "stolen car heading north"), PolicePursuit.UI.GameUI.SplitSpeaker("Dispatch: stolen car heading north"));
+        Assert.AreEqual(("", "The prisoner bails out! Get out."), PolicePursuit.UI.GameUI.SplitSpeaker("The prisoner bails out! Get out."));
+        Assert.AreEqual("4:00", PolicePursuit.UI.GameUI.Clock(240));
+        Assert.AreEqual("0:05", PolicePursuit.UI.GameUI.Clock(4.2f), "rounded up: the last second still shows");
+        Assert.AreEqual("0:00", PolicePursuit.UI.GameUI.Clock(-3));
+        Assert.AreEqual("", PolicePursuit.UI.GameUI.NotesFor(false, false, "", 0));
+        Assert.AreEqual("TYRES BLOWN   HELICOPTER   LOSING THEM 40%", PolicePursuit.UI.GameUI.NotesFor(false, true, "HELICOPTER", 0.4f));
+    }
+
+    // Measured on the emulator: start-up frames of a second or more skipped the splash and logo.
+    [Test]
+    public void IntroStepIsCappedSoASlowFrameCannotSkipAScreen()
+    {
+        Assert.AreEqual(0.016f, PolicePursuit.UI.GameUI.IntroStep(0.016f, false), 1e-6f);
+        Assert.AreEqual(PolicePursuit.UI.GameUI.MaxStep, PolicePursuit.UI.GameUI.IntroStep(3f, false));
+        Assert.AreEqual(0f, PolicePursuit.UI.GameUI.IntroStep(3f, true), "held for a screenshot");
+        Assert.Greater(PolicePursuit.UI.GameUI.SplashFor / PolicePursuit.UI.GameUI.MaxStep, 10, "the splash lasts many frames");
+    }
+
+    [Test]
+    public void RpmIdlesClimbsInEachGearAndDropsAtTheChange()
+    {
+        float top = VehicleController.TopSpeed;
+        Assert.AreEqual(Sound.IdleRpm, Sound.Rpm(0, top), 1, "idle when standing");
+        float change = Sound.GearTops[0] * top; // first to second
+        Assert.Greater(Sound.Rpm(change - 0.5f, top), Sound.Rpm(change * 0.5f, top), "climbs through a gear");
+        Assert.Greater(Sound.Rpm(change - 0.1f, top), 6000, "near the red line before the change");
+        Assert.Less(Sound.Rpm(change + 0.2f, top), 2000, "drops after it");
+        Assert.LessOrEqual(Sound.Rpm(top * 1.2f, top), Sound.RedlineRpm, "never past the red line, even on nitro");
+        Assert.AreEqual("R", PolicePursuit.UI.GameUI.GearLabel(-3, -1));
+        Assert.AreEqual("N", PolicePursuit.UI.GameUI.GearLabel(0, 0));
+        Assert.AreEqual("1", PolicePursuit.UI.GameUI.GearLabel(0, 1), "pulling away in first");
+        Assert.AreEqual("5", PolicePursuit.UI.GameUI.GearLabel(top, 1));
+    }
+
+    [Test]
     public void EngineChangesGearAndThePitchDropsAtEachChange()
     {
         float top = VehicleController.TopSpeed;
@@ -606,5 +750,44 @@ public class CoreTests
             Assert.Less(Sound.GearPitch(change + 0.5f, top), Sound.GearPitch(change - 0.5f, top), "drops at the change");
         }
         Assert.AreEqual(Sound.GearPitch(10, top), Sound.GearPitch(-10, top), 1e-4f, "reversing sounds like first gear forward");
+    }
+
+    [Test]
+    public void PlayerStatesOnlyChangeAlongTheirRules()
+    {
+        var s = new PlayerStateMachine();
+        var seen = new System.Collections.Generic.List<PlayerState>();
+        s.Changed += (from, to) => seen.Add(to);
+        Assert.AreEqual(PlayerState.Driving, s.State);
+        Assert.IsTrue(s.InCar);
+
+        Assert.IsFalse(s.Go(PlayerState.OnFoot), "out of the car only through ExitingVehicle");
+        Assert.IsFalse(s.Go(PlayerState.MeleeCombat), "no punching from the driver's seat");
+        Assert.IsTrue(s.Go(PlayerState.ExitingVehicle));
+        Assert.IsTrue(s.Go(PlayerState.OnFoot));
+        Assert.IsTrue(s.OnFoot);
+        CollectionAssert.AreEqual(new[] { PlayerState.ExitingVehicle, PlayerState.OnFoot }, seen, "every step is announced");
+
+        Assert.IsTrue(s.Go(PlayerState.MeleeCombat));
+        Assert.IsTrue(s.OnFoot, "fighting is still on foot");
+        Assert.IsFalse(s.Go(PlayerState.RangedCombat), "no shot straight out of a strike");
+        Assert.IsFalse(s.Go(PlayerState.EnteringVehicle), "no getting in mid-strike");
+        s.SettleOnFoot(striking: false, shooting: true, arresting: false);
+        Assert.AreEqual(PlayerState.RangedCombat, s.State, "settling goes through OnFoot");
+        s.SettleOnFoot(false, false, true);
+        Assert.AreEqual(PlayerState.Arresting, s.State, "an arrest outranks a shot");
+        s.SettleOnFoot(false, false, false);
+        Assert.AreEqual(PlayerState.OnFoot, s.State);
+
+        Assert.IsTrue(s.Go(PlayerState.Captured));
+        Assert.IsTrue(s.Ended);
+        Assert.IsFalse(s.OnFoot);
+        foreach (PlayerState next in System.Enum.GetValues(typeof(PlayerState)))
+            if (next != PlayerState.Captured) Assert.IsFalse(s.Go(next), $"an end holds: no {next}");
+        s.SettleOnFoot(true, true, true);
+        Assert.AreEqual(PlayerState.Captured, s.State, "settling never leaves an end");
+
+        s.Reset();
+        Assert.AreEqual(PlayerState.Driving, s.State, "a fresh start");
     }
 }

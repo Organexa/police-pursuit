@@ -1,0 +1,88 @@
+# DECISIONS — Police Pursuit
+
+_Last updated: 2026-11-29_
+
+> **What this doc is:** the decisions behind the game, each with its reason, so a later session does not undo one by accident. The master development prompt (section 25) asks for it.
+> Decisions for the endless run and the backend (engine, Supabase, sign-in, ads, anti-cheat, licence) are in `PROGRESS.md` ("Decisions so far") and `MEMORY.md` and are not repeated here.
+> **Dates:** when it was decided or first built ("—" = not recorded).
+> **Who decided:** "you" = the owner; "built" = chosen while building and kept since.
+
+## How we work
+
+| Date | Decision | Why | Who |
+|---|---|---|---|
+| 2026-11-26 | Test before committing; commit and push only when you say so. | You review every step; nothing half-tested lands on GitHub. | you |
+| 2026-11-26 | Tests run on a scratch copy with Unity 6000.6.10f1. The project stays on 6000.3.29f1 and is never upgraded. | An upgrade cannot be undone; the copy keeps the real project untouched. | you |
+| 2026-11-28 | Work through `GAP-ANALYSIS.md` one milestone at a time, in its order. | The master prompt asks for one milestone at a time; the order puts what everything else needs first. | you |
+| 2026-11-28 | Every CI build is also run on the Android emulator (`tools/android_autotest.py`), and every screenshot is looked at. Emulator frame rates are not taken as phone performance. | Screenshots caught bugs the tests could not (opaque smoke, camera lag). The emulator translates Arm code, so its frame rate means nothing. | you / built |
+| 2026-11-29 | With no Unity licence on this PC, a change may be pushed untested so CI runs the tests; it is then fixed until CI is green. | You chose "Push, test on CI" over signing in locally. CI caught three problems in the Mission 2 push. | you |
+| 2026-11-28 | Measure before tuning (a scratch-only probe test, never committed). | Guessed values were wrong before (wheel slip signs, traction). | built |
+
+## Open world
+
+| Date | Decision | Why | Who |
+|---|---|---|---|
+| 2026-11-27 | The open world is a second mode beside the endless run, not a replacement. | You chose "add as new mode". | you |
+| 2026-11-27 | The whole district is built in code at runtime (`OpenWorld.cs`); no scene edits. | Code diffs and merges cleanly, and PlayMode tests can build the world headless. | built |
+| 2026-11-27 | Placeholder shapes (boxes, capsules) until you decide on a character/animation pack. | Animations, door use and handcuff clips depend on that pack; it is your purchase. | you |
+| — | Every image, prop and 3D model is made with local ComfyUI (TripoSR models only as background props). | Your wish; TripoSR's hidden sides are too rough for the car you drive. | you |
+| 2026-11-27 | Fairness rules: AI cars are never faster than yours; spike strips and roadblocks always leave a way through; civilians and dogs cannot be hurt. Mission 2's stinger punctures only the getaway car. | The prompt protects civilians; a chase you cannot win is not fun. | built |
+| 2026-11-27 | Fictional weapons (Pulse Pistol, Scrap Blaster), no gore; a downed player starts over with no injury shown. | The master prompt asks for fictional weapons and no gore. | prompt |
+| 2026-11-28 | Folders stay `Scripts/Core`, `Gameplay`, `UI`, not the prompt's `Assets/_PolicePursuit/` layout. | Section 22 says to adapt to the existing project; moving files would break history and the endless run. | built |
+| 2026-11-28 | AI cars steer in `FixedUpdate`. | Long CI frames ran many physics steps on stale steering. | built |
+| 2026-11-28 | Traction control at wheel slip 0.5. | Measured: 3 s launch 42 → 48 km/h, wheelspin halved. | built |
+| 2026-11-28 | One `PlayerStateMachine` with the prompt's 10 player states and the changes allowed between them (milestone 3). | Animations and new missions need one record of what the player is doing; a flag could not say "mid-strike". | built |
+| 2026-11-28 | Motion blur is a setting: off by default, only on High and Ultra. | Section 5 asks for little blur on phones; it smeared every camera jump. | built |
+| 2026-11-28 | An Ultra preset (4x MSAA, 20 cars and pedestrians) that is never picked automatically. | High-end phones can opt in; nobody gets it by surprise. | built |
+| 2026-11-28 | Props and parked police cars are LOD groups (a quarter-detail copy, culled below 1.2% of screen height). | Cheaper draw calls far away, no visible pop up close. | built |
+
+## Missions
+
+| Date | Decision | Why | Who |
+|---|---|---|---|
+| 2026-11-27 | Mission 1 is the prompt's vertical slice, "Midnight Prison Break", playable as police or prisoner. | Section 17: one complete mission first. | prompt |
+| 2026-11-29 | Missions share a base class (`Mission`: stages, time limit, queued dispatch/crew lines, checkpoint, reward); each mission is a subclass. | Section 16 asks for a reusable framework; ten missions in one class would not stay readable. | built |
+| 2026-11-29 | Mission 2 "Downtown Pursuit" is playable on both sides (police, robber). | You chose "Police and robber". | you |
+| 2026-11-29 | Checkpoints let a failed attempt retry from the last stage reached; they are not saved when the app closes. | You chose "Retry from stage" over save and resume. | you |
+| 2026-11-29 | A "Missions" menu lists the missions; each one opens after the one before is won (either side). | You chose the missions list. | you |
+| 2026-11-29 | Mission text is shown as lines on screen; no voice or cutscenes yet. | No voice or animation assets yet. | built |
+
+## GUI (master prompt `docs/GUI-MASTER-PROMPT.md`)
+
+| Date | Decision | Why | Who |
+|---|---|---|---|
+| 2026-11-29 | The Unity 6 GUI prompt on the Desktop is the master prompt for all UI work; its earlier Unreal-worded version is replaced. | Your instruction; the game is Unity 6. | you |
+| 2026-11-29 | GUI milestones G1–G5 (the prompt's own milestone list is missing; the file ends inside section 17): G1 theme, main menu, pause, driving HUD; G2 pursuit and jailbreaker HUDs, minimap, objectives; G3 on-foot and melee HUD, automatic HUD switching, result and reward screens; G4 3D garage; G5 splash, logo, loading, settings. | Smallest useful order; each builds on the theme. | you |
+| 2026-11-29 | Stay on uGUI built in code; TextMeshPro for all text. | Prompt section 3; no editor scenes or prefabs to keep in sync. | you |
+| 2026-11-29 | TMP resources and font assets are made on load by `Editor/TextSetup.cs` and gitignored, like the URP assets. | The scratch editor (uGUI 2.6) is newer than the project's (uGUI 2.0); nothing generated by a newer editor is committed. | built |
+| 2026-11-29 | Canvas reference stays 800 × 450 (the prompt suggests 1920 × 1080). | Same 16:9 shape and the same result on screen; changing it would rewrite every UI number. | you |
+| 2026-11-29 | Orbitron (headings, digits) and Rajdhani (text), SIL Open Font License, from Google's fonts repository. | Dashboard typography with no paid packs. | you |
+| 2026-11-29 | Nitro is real gameplay in the open world: 1.6× torque and 120% top speed for 4 s, refills in 20 s once let go; police stay slower than your normal top speed. | The prompt forbids fake HUD values; a nitro meter needs nitro. | you |
+| 2026-11-29 | RPM and gear on the dashboard come from the engine sound's five-gear model; no separate fake gauge. | One model drives what you hear and what you see. | built |
+| 2026-11-29 | The open world now pauses (II button, Android back); Restart and Quit moved from the HUD into the pause menu. | Prompt section 7 asks for a pause button; fewer buttons on the driving screen. | built |
+| 2026-11-29 | Main menu buttons: PLAY (endless run), POLICE MODE, ESCAPE MODE, MISSIONS, GARAGE, SETTINGS, LEADERBOARD, SHOP. CAREER and PROFILE are added when those screens exist. | No button that leads nowhere. | built |
+| 2026-11-29 | Themes stay as code constants (`UI/Style.cs`) until G2 needs a second (Jailbreaker) theme; then a ScriptableObject theme. | One theme does not need an asset yet. | built |
+| 2026-11-29 | G2: one HUD layout for every mode with a per-mode accent (`UITheme` ScriptableObject: police blue, jailbreaker red, free roam silver); its code lives in `UI/GameUI.Pursuit.cs`. | Prompt section 8: different themes, consistent navigation. | built |
+| 2026-11-29 | Mission progress on the HUD is each mission's own stages plus real progress inside the stage (pressure on the escapee, stinger hit, arrest steps, how close you are to losing the police). | No fake progress values. | built |
+| 2026-11-29 | Left out of G2: police backup status (the game has no backup units), a separate emergency-light switch (lights follow the siren), a full-screen map with waypoints (no route-finding to drive it). | Prompt: only show what gameplay supports. | built |
+| 2026-11-29 | Your map marker stays blue in every mode; red is always the police, orange the suspect, green a goal. | A red you-marker on the escape side read as a police car. | built |
+| 2026-11-29 | "Suspects delivered" and "Busted" counters show in free roam only. | In missions they covered the middle of the screen with an unrelated tally. | built |
+| 2026-11-29 | G3: on-foot HUD shows a weapon card (name, rounds, reload bar), an opponent card (who, state, health) within 15 m, combo pips while a punch chain can go on, and GUARD while blocking; code in `UI/GameUI.Combat.cs`. | Prompt section 9, from real combat values. | built |
+| 2026-11-29 | No weapon selection or aim button yet: you carry one weapon and aim assist aims. | Prompt: only show what gameplay supports. | built |
+| 2026-11-29 | One result screen for complete and failed (green or red title) with time, reward, coins, missions won out of 4, and "NEW MISSION UNLOCKED" on a mission's first win, plus NEXT MISSION; failed attempts past a checkpoint keep "From checkpoint". | Prompt sections 30–32 (complete, failed, rewards and progression) without three near-copies of a screen. | built |
+| 2026-11-29 | Driving and on-foot controls fade in when they switch (0.2 s). | Prompt section 9: smooth automatic HUD transitions. | built |
+| 2026-11-29 | G4: a 3D showroom (one car on a turntable, red and blue lights, own camera into a RenderTexture, built 500 m below the city and switched on only while the garage is open; smaller picture on Low). | Prompt section 10; one car in memory at a time. | built |
+| 2026-11-29 | Free paint per owned car: the car's own colour plus 8 (`Upgrades.Paints`), saved and synced; used in the endless run. | Your choice: "Free paint per car". | you |
+| 2026-11-29 | Upgrades: engine (+3% top speed per level), handling (+0.4), armour (+5%, capped at 50%), levels 0–3 per car at 300, 700 and 1,500 coins. Saved per car; the cloud merge keeps the higher level. | Your approval of the design. | you |
+| 2026-11-29 | The score server allows an engine upgrade's higher top speed: runs send `engine_level`; the rules live in `shared/cars.json` for the game and the server. The server cannot prove the upgrade is owned (as with the car). | Otherwise upgraded runs near the limit would be refused. | you |
+| 2026-11-29 | The new `submit-score` is deployed only after asking you, before any build with upgrades goes to players. | Your choice. | you |
+| 2026-11-29 | No pinch zoom (buttons and mouse wheel) and no accessories in the garage. | Accessories do not exist in the game; buttons cover zoom on every device. | built |
+| 2026-11-29 | The device autotest also opens the garage and takes a screenshot of the showroom, and checks the start-up screens. | The showroom with the real car model can only be seen on a device. | you |
+| 2026-11-29 | G5 start-up: Organexa splash, Police Pursuit logo, then a loading screen whose bar follows real work (the open-world city is built there, so the first visit no longer stalls). The game waits paused underneath; a tap skips ahead; nothing here changes which screen you land on. | Prompt section 5, screens 1–3; no fake progress. | built |
+| 2026-11-29 | G5 settings: one screen with tabs (Graphics, Audio, Controls, Camera, Accessibility, Privacy); new options: default driving view, look sensitivity on foot, reduced motion (no fades, flashing bars, press animations or showroom spin). Language is shown as English only. | Prompt section 5, screens 33–40; the game has no other language yet. | built |
+
+## Still open (yours to decide)
+
+- Character art and animations (blocks milestone 5).
+- Open-world scores on the leaderboard (needs a server rule first).
+- Phone performance evidence: your phone over USB, or Firebase Test Lab with an account you set up.

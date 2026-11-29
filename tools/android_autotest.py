@@ -100,8 +100,10 @@ def screenshot(path: Path) -> bool:
 def prepare_device():
     # A sleeping screen pauses Unity (no frames, so the autotest never starts); keep it awake and unlocked,
     # accept Android's one-time "Viewing full screen" hint so it does not cover the screenshots, and keep a log
-    # buffer big enough that start-up lines are not lost.
+    # buffer big enough that start-up lines are not lost. A slow cold boot can make System UI "not respond";
+    # its dialog covered the game, so crash and not-responding dialogs are turned off on the test device.
     for cmd in (["shell", "svc", "power", "stayon", "true"],
+                ["shell", "settings", "put", "global", "hide_error_dialogs", "1"],
                 ["shell", "settings", "put", "system", "screen_off_timeout", "1800000"],
                 ["shell", "settings", "put", "secure", "immersive_mode_confirmations", "confirmed"],
                 ["shell", "input", "keyevent", "KEYCODE_WAKEUP"],
@@ -202,6 +204,8 @@ def main() -> int:
             reason = ("crashed" if crashed else "device lost" if "DEVICE LOST" in lines
                       else f"no AUTOTEST lines within {a.start_timeout:.0f} s (not a test APK, or too slow to start?)"
                       if not started else "timed out")
+            if not started and "Not Responding" in adb("shell", "dumpsys", "window", "windows", check=False):
+                reason = "the device froze (an app is not responding, often System UI on a cold boot); run again"
             lines.append(f"INCOMPLETE {reason}")
             screenshot(out / "last-screen.png")
         ok = done and failed == 0 and not crashed

@@ -11,6 +11,7 @@ namespace PolicePursuit.Core
     {
         public int duration_s, distance_m, near_misses, max_wanted;
         public string car_id;
+        public int engine_level; // the car's engine upgrade: the server allows its higher top speed
         public string played_at; // UTC, set once; the server uses it to ignore a retried upload
     }
 

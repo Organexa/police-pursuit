@@ -39,6 +39,10 @@ namespace PolicePursuit.Gameplay
         public Mission Mission { get; private set; }
         public event System.Action<Mission> MissionEnded;
         public FleeDriver Fleer { get; private set; }
+        public VehicleController FleerCar { get; private set; }
+        // Laid by a mission across the road ahead of the getaway car (Mission 2); only the car it is meant for punctures.
+        public SpikeStrip MissionSpikes { get; private set; }
+        public int Shakeoffs { get; private set; } // times the police lost you
         public CivilTraffic Traffic { get; private set; }
         public Pedestrians People { get; private set; }
         public TrafficLights Lights { get; private set; }
@@ -59,6 +63,29 @@ namespace PolicePursuit.Gameplay
         public const float HeliDropFirst = 10, HeliDropEvery = 40, HeliDropSpeed = 8;
         float heliOverheadFor, nextHeliDrop = HeliDropFirst;
         public bool Punctured { get; private set; } // tyres blown on a spike strip: half speed until you start over
+
+        // Nitro (GUI milestone G1, master prompt section 7): hold NITRO with the gas down for more torque and a higher top
+        // speed. A full bottle burns for NitroFor seconds and refills in NitroRefill (once let go); no boost on blown tyres or a wrecked
+        // car. The police still top out below your normal top speed.
+        public const float NitroFor = 4, NitroRefill = 20, NitroTorque = 1.6f, NitroTop = 1.2f;
+        public float Nitro { get; private set; } = 1; // 0..1
+        public bool NitroHeld { get; set; } // set each frame by the NITRO button or a test
+        public bool Boosting { get; private set; }
+
+        void TickNitro(float dt)
+        {
+            Boosting = NitroHeld && Nitro > 0 && !OnFoot && !Punctured && !Car.Wrecked && Car.Pedal > 0;
+            // Refills only once NITRO is let go: held on an empty bottle, it would otherwise burn every other frame.
+            Nitro = Boosting ? Mathf.Max(0, Nitro - dt / NitroFor) : NitroHeld ? Nitro : Mathf.Min(1, Nitro + dt / NitroRefill);
+            Car.TorqueScale = Boosting ? NitroTorque : 1;
+            Car.SpeedLimit = VehicleController.TopSpeed * (Punctured ? SpikeStrip.PuncturedScale : Boosting ? NitroTop : 1);
+        }
+
+        // Driving camera: chase, far chase, bonnet.
+        public enum View { Chase, Far, Bonnet }
+        public View CameraView { get; private set; }
+        public void CycleCamera() => CameraView = (View)(((int)CameraView + 1) % 3);
+        public void SetCameraView(int view) => CameraView = (View)Mathf.Clamp(view, 0, 2); // the player's default (Settings)
 
         // Wanted level while the police are after you: 1 star, one more every 30 s (the endless run's rule), up to 5.
         // Out of sight and over 80 m from every police car (and out of the searchlight) for 10 s: back to 1.
@@ -138,7 +165,19 @@ namespace PolicePursuit.Gameplay
         }
         float loseTime;
         public bool CarLocked { get; private set; } // broken down: cannot be driven again this attempt
-        GameObject garagePad, safehousePad;
+        readonly System.Collections.Generic.List<GameObject> pads = new System.Collections.Generic.List<GameObject>();
+        int padsShown;
+        public int PadCount => padsShown; // the mission's goal pads now showing, for the map
+        public Vector3 PadAt(int i) => pads[i].transform.localPosition;
+
+        // How close you are to losing the police (0..1): out of sight and range for LoseAfter seconds.
+        public float LoseProgress => Chased ? Mathf.Clamp01(loseTime / LoseAfter) : 0;
+
+        // Police side: whoever you are after now, the suspect on foot once they are out, else the getaway car.
+        public Transform Target =>
+            !PlayerIsPolice ? null
+            : Suspect.gameObject.activeSelf && Suspect.Now != Suspect.State.InCar ? Suspect.transform
+            : Fleer.gameObject.activeSelf ? Fleer.transform : null;
         bool reported;
 
         public string Objective => Mission != null ? Mission.Objective(this) : ArrestObjective;
@@ -148,12 +187,18 @@ namespace PolicePursuit.Gameplay
             : Suspect.Now == Suspect.State.Cuffed ? "Bring the suspect to your car"
             : Suspect.Now == Suspect.State.InCar ? "Drive to the police station"
             : "";
-        public bool OnFoot => Walker.gameObject.activeSelf;
+        // The one record of what the player is doing (milestone 3); OnFoot and the car checks below read it.
+        public PlayerStateMachine States { get; } = new PlayerStateMachine();
+        public const float ShootingFor = 1; // seconds after a shot that count as RangedCombat
+        float lastShotAt = -10;
+        public bool OnFoot => States.OnFoot;
         public Transform Player => OnFoot ? Walker.transform : Car.transform;
         float PlayerSpeed => OnFoot ? Walker.Speed : Mathf.Abs(Car.Speed);
         public const float ExitSpeed = 3, EnterRange = 4; // m/s, metres
-        public bool CanExit => !OnFoot && Mathf.Abs(Car.Speed) < ExitSpeed;
-        public bool CanEnter => OnFoot && !CarLocked && Vector3.Distance(Walker.transform.position, Car.transform.position) < EnterRange;
+        public bool CanExit => States.InCar && Mathf.Abs(Car.Speed) < ExitSpeed;
+        // Not mid-strike: a punch or kick has to finish before you can get in.
+        public bool CanEnter => OnFoot && States.State != PlayerState.MeleeCombat && !CarLocked
+            && Vector3.Distance(Walker.transform.position, Car.transform.position) < EnterRange;
         public float LookYaw { get; set; } // camera turn on foot, degrees
         public float PoliceDistance => Mathf.Min(Vector3.Distance(Player.position, Police.transform.position), Block.ChaserDistance(Player.position));
         public float BustProgress => bustTime / BustTime; // 0..1 while the police are pulling you over
@@ -227,6 +272,7 @@ namespace PolicePursuit.Gameplay
             PlayerHealth.Downed += () =>
             {
                 Downs++;
+                States.Go(PlayerState.Incapacitated);
                 if (Mission != null) Mission.End(Mission.Outcome.Incapacitated);
                 else ResetCar(); // incapacitated: start over, no injury shown
             };
@@ -236,8 +282,6 @@ namespace PolicePursuit.Gameplay
             Suspect.TargetMelee = Melee;
             var pad = Shapes.Box(transform, Station + Vector3.up * 0.03f, new Vector3(12, 0.04f, 12), Color.blue, glow: 1.5f);
             pad.name = "Station";
-            garagePad = Shapes.Box(transform, Mission.Garage + Vector3.up * 0.03f, new Vector3(12, 0.04f, 12), Color.green, glow: 1.5f);
-            safehousePad = Shapes.Box(transform, Mission.Safehouse + Vector3.up * 0.03f, new Vector3(10, 0.04f, 10), Color.green, glow: 1.5f);
             Traffic = new GameObject("Traffic").AddComponent<CivilTraffic>();
             Traffic.transform.SetParent(transform, false);
             Traffic.Player = Car.transform;
@@ -274,6 +318,9 @@ namespace PolicePursuit.Gameplay
             BridgeSpikes = new GameObject("Bridge spikes").AddComponent<SpikeStrip>();
             BridgeSpikes.transform.SetParent(transform, false);
             BridgeSpikes.Init();
+            MissionSpikes = new GameObject("Mission spikes").AddComponent<SpikeStrip>();
+            MissionSpikes.transform.SetParent(transform, false);
+            MissionSpikes.Init(Road - 1);
             Block.Spawned += () => Spikes.Spawn(Block.From, Block.To, 0.5f - RoadBlock.SpikesBefore / Pitch);
             Traffic.MoreSirens = Block.Cars; // only count while they are driving: a parked roadblock is silent
             Lights = new GameObject("Traffic lights").AddComponent<TrafficLights>();
@@ -285,43 +332,66 @@ namespace PolicePursuit.Gameplay
             People.PoliceCar = Police.transform;
             People.PoliceVehicle = Police.GetComponent<VehicleController>();
             People.PlayerCar = Car;
-            Fleer = VehicleController.Create(transform, Mission.FleeSpawn, Shapes.Hex(0xFF8A00)).gameObject.AddComponent<FleeDriver>();
+            FleerCar = VehicleController.Create(transform, PrisonBreak.FleeSpawn, Shapes.Hex(0xFF8A00));
+            Fleer = FleerCar.gameObject.AddComponent<FleeDriver>();
             // Every light bar the puddles can pick up: the chaser, the roadblock cars, your own on the police side.
             Puddles.Lights.Add(Police.GetComponent<VehicleController>());
             Puddles.Lights.AddRange(Block.Cars);
             Puddles.Lights.Add(Car);
             Puddles.Drivers.AddRange(Puddles.Lights); // the same cars, plus civilian traffic
-            Puddles.Drivers.Add(Fleer.GetComponent<VehicleController>());
+            Puddles.Drivers.Add(FleerCar);
             Puddles.Traffic = Traffic;
             Puddles.PlayerCar = Car;
             Puddles.PlayerSplashed += () => Core.GameManager.Instance?.Sound?.Splash();
             Begin(null);
         }
 
-        // Starts free roam (null) or a fresh attempt at the mission as `side`.
-        public void Begin(Mission.Role? side)
+        // Starts free roam (null) or an attempt at `mission`: the world is reset, then the mission sets its stage up.
+        public void Begin(Mission mission)
         {
-            Mission = side == null ? null : new Mission(side.Value);
+            Mission = mission;
             reported = false;
             ResetCar();
             Sky.ResetWeather(); // a fresh visit starts dry; a bust does not change the weather
-            bool police = side == Mission.Role.Police, prisoner = side == Mission.Role.Prisoner;
+            bool police = PlayerIsPolice;
             SirenOn = false;
             if (police) Car.AddLightBar(); // stays fitted afterwards, dark unless the siren is on
             Police.gameObject.SetActive(!police);
-            Fleer.gameObject.SetActive(police);
-            Fleer.enabled = true;
-            Fleer.GetComponent<VehicleController>().Handbrake = false;
-            Fleer.GetComponent<VehicleController>().Place(transform.TransformPoint(Mission.FleeSpawn), 0);
-            Fleer.StartAt(PoliceChase.Node(Spawn), PoliceChase.Node(Spawn) + Vector2Int.up);
-            garagePad.SetActive(prisoner);
-            safehousePad.SetActive(prisoner);
-            Suspect.Colour = prisoner ? Color.blue : Shapes.Hex(0xFF8A00);
-            PlaceSuspect(prisoner ? Mission.GuardPost : SuspectPost);
-            Suspect.gameObject.SetActive(!police); // the escapee appears when they bail out
+            Fleer.Punctured = false;
+            Fleer.gameObject.SetActive(false);
+            HidePads();
+            Suspect.Colour = Shapes.Hex(0xFF8A00);
+            PlaceSuspect(SuspectPost);
+            Mission?.Setup(this);
         }
 
-        public void Restart() => Begin(Mission?.Side);
+        public void Restart() => Begin(Mission?.Again(false));
+
+        // The mission's getaway car drives off from crossroads `from` towards `towards`, wherever it stands now.
+        public void StartFleer(Vector2Int from, Vector2Int towards)
+        {
+            Fleer.gameObject.SetActive(true);
+            Fleer.enabled = true;
+            FleerCar.Handbrake = false;
+            Fleer.StartAt(from, towards);
+        }
+
+        // Green goal pads for the mission's current stage.
+        public void ShowPad(Vector3 at, float size)
+        {
+            if (padsShown == pads.Count) pads.Add(Shapes.Box(transform, Vector3.zero, Vector3.one, Color.green, glow: 1.5f));
+            var pad = pads[padsShown++];
+            pad.name = "Mission pad";
+            pad.transform.localPosition = at + Vector3.up * 0.03f;
+            pad.transform.localScale = new Vector3(size, 0.04f, size);
+            pad.SetActive(true);
+        }
+
+        public void HidePads()
+        {
+            foreach (var p in pads) p.SetActive(false);
+            padsShown = 0;
+        }
 
         // The player's own siren, only when playing the police side: lights flash and traffic makes way.
         public bool PlayerIsPolice => Mission != null && Mission.Side == Mission.Role.Police;
@@ -365,7 +435,9 @@ namespace PolicePursuit.Gameplay
         {
             if (!OnFoot || Melee.Busy || Melee.Blocking) return false;
             var aim = Walker.Move.sqrMagnitude > 0.01f ? Walker.transform.forward : Quaternion.Euler(0, LookYaw, 0) * Vector3.forward;
-            return Gun.Fire(aim);
+            if (!Gun.Fire(aim)) return false;
+            lastShotAt = Time.time;
+            return true;
         }
 
         // Out of the driver's side if there is room, else the other side, else behind. False when boxed in or moving.
@@ -381,6 +453,8 @@ namespace PolicePursuit.Gameplay
                 if (Physics.CheckCapsule(low, high, Walker.Radius)) continue;
                 Car.Pedal = Car.Steer = 0;
                 Car.Handbrake = true; // parked
+                States.Go(PlayerState.ExitingVehicle);
+                States.Go(PlayerState.OnFoot);
                 Walker.gameObject.SetActive(true);
                 Walker.Place(feet, t.eulerAngles.y);
                 LookYaw = t.eulerAngles.y;
@@ -393,6 +467,9 @@ namespace PolicePursuit.Gameplay
         public bool EnterCar()
         {
             if (!CanEnter) return false;
+            States.Go(PlayerState.OnFoot); // out of a shot or an arrest first
+            States.Go(PlayerState.EnteringVehicle);
+            States.Go(PlayerState.Driving);
             Walker.gameObject.SetActive(false);
             Car.Handbrake = false;
             Police.Target = Car.transform;
@@ -418,23 +495,75 @@ namespace PolicePursuit.Gameplay
 
         void ParkPoliceCars()
         {
-            var model = Resources.Load<GameObject>("ParkedPoliceCar/police-car");
-            if (model == null) return;
             for (int side = 0; side < 4; side++)
-            for (int i = side % 2; i < Blocks; i += 2)
+            for (int i = 0; i < Blocks; i++)
             {
                 var outward = Quaternion.Euler(0, side * 90, 0) * Vector3.forward;
                 var along = Quaternion.Euler(0, 90, 0) * outward;
-                var car = Instantiate(model, transform);
-                car.name = ParkedCarName;
-                car.transform.localPosition = outward * ParkedStrip + along * ((i - Blocks / 2f + 0.5f) * Pitch);
-                car.transform.localRotation = Quaternion.LookRotation(i < Blocks / 2 ? along : -along);
-                car.GetComponentInChildren<MeshFilter>().gameObject.AddComponent<BoxCollider>(); // fits the mesh
+                var pos = outward * ParkedStrip + along * ((i - Blocks / 2f + 0.5f) * Pitch);
+                var facing = i < Blocks / 2 ? along : -along;
+                // Parked police cars on every other block; a dumpster or a road barrier in each spot left between them.
+                bool parked = i % 2 == side % 2;
+                Place(parked ? "ParkedPoliceCar/police-car" : i % 4 < 2 ? "Props/dumpster/dumpster" : "Props/barrier/barrier",
+                    parked ? ParkedCarName : PropName, pos, facing);
             }
+            PlaceStreetProps();
+        }
+
+        // ComfyUI/TripoSR props (tools/comfy_3d.py, game_mesh.py), each kept off every road, crossing and walkway:
+        // benches in the park between the pond and its fence, and fire hydrants against building walls on the
+        // northern east-west road, 10 m either side of mid-block (roadblocks stand at mid-block; spike strips reach
+        // 6 m from the road centre, the hydrants sit 6.7 m out; walkers pass 1 m from the wall, the hydrants 0.3 m).
+        public const string PropName = "Street prop";
+        public const float BenchFromPond = 16.75f, HydrantFromWall = 0.3f, HydrantAlong = 10;
+
+        void PlaceStreetProps()
+        {
+            var park = ParkCentre;
+            foreach (float x in new[] { -6f, 6f })
+                Place("Props/bench/bench", PropName, park + new Vector3(x, 0, -BenchFromPond), Vector3.right); // south side
+            foreach (float z in new[] { -6f, 6f })
+                Place("Props/bench/bench", PropName, park + new Vector3(BenchFromPond, 0, z), Vector3.forward); // east side
+            float half = (Pitch - Road) / 2; // building edge from its block centre
+            for (int x = 0; x < Blocks; x++)
+            {
+                float blockX = (x - Blocks / 2f + 0.5f) * Pitch, blockZ = (Blocks - 1 - Blocks / 2f + 0.5f) * Pitch;
+                var at = new Vector3(blockX + (x % 2 == 0 ? -HydrantAlong : HydrantAlong), 0, blockZ - half - HydrantFromWall);
+                Place("Props/hydrant/hydrant", PropName, at, Vector3.forward);
+            }
+        }
+
+        // Each model is a LOD group (milestone 4): the full model up close, the "-lod1" copy (about a quarter of the
+        // triangles, tools/game_mesh.py) further off, and nothing once it is tiny on screen. Shares of screen height.
+        public const float LodNear = 0.06f, LodCull = 0.012f;
+
+        void Place(string path, string name, Vector3 pos, Vector3 facing)
+        {
+            var model = Resources.Load<GameObject>(path);
+            if (model == null) return;
+            var go = Instantiate(model, transform);
+            go.name = name;
+            go.transform.localPosition = pos;
+            go.transform.localRotation = Quaternion.LookRotation(facing);
+            go.GetComponentInChildren<MeshFilter>().gameObject.AddComponent<BoxCollider>(); // fits the full mesh
+            var near = go.GetComponentsInChildren<Renderer>();
+            var lowModel = Resources.Load<GameObject>(path + "-lod1");
+            LOD[] lods;
+            if (lowModel != null)
+            {
+                var low = Instantiate(lowModel, go.transform, false);
+                low.name = "LOD1";
+                lods = new[] { new LOD(LodNear, near), new LOD(LodCull, low.GetComponentsInChildren<Renderer>()) };
+            }
+            else lods = new[] { new LOD(LodCull, near) };
+            var group = go.AddComponent<LODGroup>();
+            group.SetLODs(lods);
+            group.RecalculateBounds();
         }
 
         public void ResetCar()
         {
+            States.Reset(PlayerState.Driving);
             Walker.gameObject.SetActive(false);
             CarLocked = false;
             PlayerHealth.Restore();
@@ -455,12 +584,16 @@ namespace PolicePursuit.Gameplay
             TunnelSpikes.Clear();
             noTunnelSpikesUntil = 0;
             BridgeSpikes.Clear();
+            MissionSpikes.Clear();
             noBridgeSpikesUntil = 0;
             wasInTunnel = false;
             heliOverheadFor = 0;
             nextHeliDrop = HeliDropFirst;
             Punctured = false;
             Car.SpeedLimit = VehicleController.TopSpeed;
+            Car.TorqueScale = 1;
+            Nitro = 1;
+            Boosting = NitroHeld = false;
             ChaseTime = loseTime = 0;
             Heli.Leave();
             Dog.Recall();
@@ -483,7 +616,7 @@ namespace PolicePursuit.Gameplay
                 Dog.Release(new Vector3(car.position.x, 0.1f, car.position.z) - car.right * 2, Walker.transform, Melee, Footprints);
             if (!Dog.Holding) return false;
             Busts++;
-            if (Mission != null) Mission.End(Mission.Outcome.Busted);
+            if (Mission != null) { States.Go(PlayerState.Captured); Mission.End(Mission.Outcome.Busted); }
             else ResetCar();
             return true;
         }
@@ -565,7 +698,7 @@ namespace PolicePursuit.Gameplay
             ChaseTime += dt;
             bool hidden = Hidden(PoliceDistance, Police.InSight, Heli.InBeam(Player.position), Dog.Barking);
             loseTime = hidden ? loseTime + dt : 0;
-            if (loseTime > LoseAfter) { ChaseTime = loseTime = 0; } // lost them, for now
+            if (loseTime > LoseAfter) ShakeOff();
             if (Wanted >= Helicopter.FromWanted)
             {
                 if (!Heli.gameObject.activeSelf) Heli.Arrive(Player.position);
@@ -573,6 +706,13 @@ namespace PolicePursuit.Gameplay
                 Heli.Tick(Player.position, velocity, dt, !InTunnel(Player.position) && !HiddenInTraffic);
             }
             else if (Heli.gameObject.activeSelf) Heli.Leave();
+        }
+
+        // Lost them, for now: the stars go, the chase carries on along the roads.
+        public void ShakeOff()
+        {
+            ChaseTime = loseTime = 0;
+            Shakeoffs++;
         }
 
         // Runs after the UI and tests have set ArrestHeld for this frame.
@@ -625,7 +765,7 @@ namespace PolicePursuit.Gameplay
             bustTime = held ? bustTime + Time.deltaTime : 0;
             if (bustTime < BustTime) return;
             Busts++;
-            if (Mission != null) Mission.End(Mission.Outcome.Busted);
+            if (Mission != null) { States.Go(PlayerState.Captured); Mission.End(Mission.Outcome.Busted); }
             else ResetCar();
         }
 
@@ -658,15 +798,24 @@ namespace PolicePursuit.Gameplay
             else
             {
                 var t = Car.transform;
-                var back = Vector3.ProjectOnPlane(t.forward, Vector3.up).normalized;
-                float distance = 7 + Car.SpeedKmh * 0.02f; // pulls back a little with speed
+                var ahead = Vector3.ProjectOnPlane(t.forward, Vector3.up).normalized;
+                if (CameraView == View.Bonnet) // nothing can come between, so no wall check
+                {
+                    look = t.position + ahead * 25 + Vector3.up * 1.1f;
+                    return t.position + ahead * 0.4f + Vector3.up * 1.35f;
+                }
+                float far = CameraView == View.Far ? 1.7f : 1;
+                float distance = (7 + Car.SpeedKmh * 0.02f) * far; // pulls back a little with speed
                 look = t.position + Vector3.up * 1.2f;
-                goal = t.position - back * distance + Vector3.up * 3.2f;
+                goal = t.position - ahead * distance + Vector3.up * 3.2f * far;
             }
             // Keep the camera out of buildings: stop just in front of whatever is between it and the player.
             if (Physics.Linecast(look, goal, out var hit)) goal = hit.point + hit.normal * 0.3f;
             return goal;
         }
+
+        // Puts the camera straight behind the player, e.g. after a teleport (the autotest's screenshots).
+        public void SnapCamera() => Snap();
 
         void Snap()
         {
@@ -679,11 +828,14 @@ namespace PolicePursuit.Gameplay
         {
             if (Car == null) return;
             TickArrest(Time.deltaTime);
+            TickNitro(Time.deltaTime); // after the UI and tests have set NitroHeld and the pedal this frame
             if (Mission != null)
             {
                 Mission.Tick(this, Time.deltaTime);
                 if (Mission.Result != Mission.Outcome.None && !reported)
                 {
+                    States.Go(Mission.Result == Mission.Outcome.Busted ? PlayerState.Captured
+                        : Mission.Result == Mission.Outcome.Incapacitated ? PlayerState.Incapacitated : PlayerState.MissionComplete);
                     reported = true;
                     MissionEnded?.Invoke(Mission);
                 }
@@ -692,6 +844,7 @@ namespace PolicePursuit.Gameplay
             if (Sky.Raining) { Footprints.Clear(); Dog.WashPrints(); } // rain washes every wet print away at once
             Puddles.Show(Sky.Raining);
             Footprints.Tick(Walker.transform, Time.deltaTime); // also in the car, so old prints still fade
+            States.SettleOnFoot(Melee.Busy || Melee.Blocking, Gun.Reloading || Time.time - lastShotAt < ShootingFor, cuffTime > 0);
             if (OnFoot)
             {
                 if (Melee.Busy || Melee.Blocking) Walker.Move = Vector2.zero; // planted while striking or guarding
