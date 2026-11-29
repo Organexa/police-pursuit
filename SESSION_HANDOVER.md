@@ -88,5 +88,5 @@ Working through `docs/GAP-ANALYSIS.md` milestones in order (the user said "go in
 2. The user still has to try Settings > Controls layout (hand, button size, motion blur) on the phone; the autotest doesn't open Settings.
 3. Milestone 5 (animations): waits on the user's character-pack decision.
 4. Milestones 6 and 7 done: Mission 2 (play it on the phone: `docs/PHONE-CHECK.md` round 6); `docs/DECISIONS.md` and `docs/TEST-REPORT.md` written 2026-11-29 (keep both current after each milestone). Local scratch tests work again.
-5. Optional: dismiss the "System UI isn't responding" dialog in `tools/android_autotest.py`.
+5. Done (uncommitted): `tools/android_autotest.py` turns off crash and not-responding dialogs on the test device (`hide_error_dialogs`), and a run that never starts while an app is frozen now says "the device froze ... run again". Emulator run 18/18; the freeze itself could not be reproduced.
 Open questions that are the user's: character art and animations; open-world scores on the leaderboard (needs a server rule); committing `docs/GAP-ANALYSIS.md`.
