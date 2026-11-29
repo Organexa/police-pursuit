@@ -22,10 +22,8 @@ namespace PolicePursuit.UI
         GameObject menu, hud, pause, settings, busted, results, skip, garage, board, updateBanner, updateScreen, consent, continueButton, doubleButton, shop, deleteButton, deleteScreen, deleteConfirm;
         RectTransform healthFill;
         TMP_Text coinsText, distanceText, scoreText, popup, menuText, resultText, presetText, tutorialText,
-            carText, carCoins, carButton, signInText, boardText, rankText, updateText, continueText, deleteText, signInProblem;
+            signInText, boardText, rankText, updateText, continueText, deleteText, signInProblem;
         ScrollRect boardScroll;
-        readonly RectTransform[] statFills = new RectTransform[3];
-        int carIndex;
         readonly List<(string id, string name, TMP_Text label)> shopRows = new List<(string, string, TMP_Text)>();
         readonly Image[] stars = new Image[5];
         HoldButton left, right, drift;
@@ -109,6 +107,7 @@ namespace PolicePursuit.UI
             settings.SetActive(false);
             layout.SetActive(false);
             garage.SetActive(false);
+            Showroom.gameObject.SetActive(false); // only drawn while the garage is open
             board.SetActive(false);
             consent.SetActive(false);
             shop.SetActive(false);
@@ -721,78 +720,6 @@ namespace PolicePursuit.UI
                 && game.Auth.Session.NeedsRefresh(System.DateTimeOffset.UtcNow.ToUnixTimeSeconds()))
                 yield return null;
             if (game.Auth.SignedIn) Leaderboard.FetchRank(game.Auth.Session, text => rankText.text = text);
-        }
-
-        void BuildGarage(RectTransform safe)
-        {
-            garage = Panel(safe, "Garage", Style.Backdrop);
-            var root = garage.transform;
-            Title(garage, "GARAGE", 175);
-            carCoins = Label(root, Vector2.one, new Vector2(-16, -12), new Vector2(200, 32), 18, TextAnchor.MiddleRight);
-            carText = Label(root, Middle, new Vector2(0, 115), new Vector2(360, 36), 24, TextAnchor.MiddleCenter);
-            // shortcut: arrows instead of swipe and no 3D preview, add both with the art pass.
-            MakeButton(root, "<", Middle, new Vector2(-230, 115), new Vector2(56, 56), () => ShowCar(carIndex - 1));
-            MakeButton(root, ">", Middle, new Vector2(230, 115), new Vector2(56, 56), () => ShowCar(carIndex + 1));
-
-            var names = new[] { "Speed", "Handling", "Armor" };
-            for (int i = 0; i < names.Length; i++)
-            {
-                float y = 55 - i * 34;
-                Label(root, Middle, new Vector2(-130, y), new Vector2(100, 24), 18, TextAnchor.MiddleLeft).text = names[i];
-                var bar = Box(root, names[i], Middle, new Vector2(40, y), new Vector2(220, 14), Style.Steel);
-                statFills[i] = Rect("Fill", bar.transform);
-                Stretch(statFills[i]);
-                statFills[i].gameObject.AddComponent<Image>().color = Style.Blue;
-            }
-
-            carButton = Choice(garage, "", -70, UseCar);
-            Choice(garage, "Back", -136, () => Show(GameState.Menu));
-        }
-
-        void OpenGarage()
-        {
-            menu.SetActive(false);
-            garage.SetActive(true);
-            var selected = CarList.Get(SaveData.Load(SaveData.DefaultPath).selectedCar);
-            ShowCar(System.Array.IndexOf(CarList.All, selected));
-        }
-
-        void ShowCar(int index)
-        {
-            carIndex = (index + CarList.All.Length) % CarList.All.Length;
-            var car = CarList.All[carIndex];
-            var save = SaveData.Load(SaveData.DefaultPath);
-            carText.text = car.Name;
-            carText.color = Gameplay.Shapes.Hex(car.Color);
-            carCoins.text = $"Coins {save.coins}";
-            // Bars are relative to a little above the best car.
-            statFills[0].anchorMax = new Vector2(car.TopSpeed / 42f, 1);
-            statFills[1].anchorMax = new Vector2(car.Handling / 10f, 1);
-            statFills[2].anchorMax = new Vector2(0.1f + car.Armor * 2f, 1);
-            carButton.text = save.selectedCar == car.Id ? "Selected"
-                : save.Owns(car) ? "Select"
-                : car.Premium ? (game.Shop.Price(Shop.CarProduct(car)) is string price
-                    ? "Buy: " + price : "Premium: not available")
-                : $"Unlock: {car.Price} coins";
-        }
-
-        // Unlocks the shown car if needed, then selects it.
-        void UseCar()
-        {
-            var car = CarList.All[carIndex];
-            var save = SaveData.Load(SaveData.DefaultPath);
-            if (car.Premium && !save.Owns(car))
-            {
-                game.Shop.Buy(Shop.CarProduct(car));
-                return;
-            }
-            bool bought = !save.Owns(car);
-            if (bought && !save.TryUnlock(car)) return;
-            save.Select(car);
-            save.Save(SaveData.DefaultPath);
-            if (bought) game.Cloud.MarkDirty();
-            game.ApplySelectedCar();
-            ShowCar(carIndex);
         }
 
         void OpenSettings()

@@ -6,5 +6,6 @@
     {"id": "sport", "name": "Volt GT", "top_speed_mps": 37, "handling": 8.0, "armor": 0.1, "price": 3500, "premium": false, "color": "FFE600"},
     {"id": "tank", "name": "Iron Ox", "top_speed_mps": 32, "handling": 6.0, "armor": 0.4, "price": 5000, "premium": false, "color": "9AA4B2"},
     {"id": "phantom", "name": "Phantom X", "top_speed_mps": 40, "handling": 9.0, "armor": 0.25, "price": 0, "premium": true, "color": "B14CFF"}
-  ]
+  ],
+  "upgrades": {"max_level": 3, "prices": [300, 700, 1500], "engine_step": 0.03, "handling_step": 0.4, "armor_step": 0.05, "armor_max": 0.5}
 }

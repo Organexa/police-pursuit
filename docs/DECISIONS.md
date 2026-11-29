@@ -71,6 +71,12 @@ _Last updated: 2026-11-29_
 | 2026-11-29 | No weapon selection or aim button yet: you carry one weapon and aim assist aims. | Prompt: only show what gameplay supports. | built |
 | 2026-11-29 | One result screen for complete and failed (green or red title) with time, reward, coins, missions won out of 4, and "NEW MISSION UNLOCKED" on a mission's first win, plus NEXT MISSION; failed attempts past a checkpoint keep "From checkpoint". | Prompt sections 30–32 (complete, failed, rewards and progression) without three near-copies of a screen. | built |
 | 2026-11-29 | Driving and on-foot controls fade in when they switch (0.2 s). | Prompt section 9: smooth automatic HUD transitions. | built |
+| 2026-11-29 | G4: a 3D showroom (one car on a turntable, red and blue lights, own camera into a RenderTexture, built 500 m below the city and switched on only while the garage is open; smaller picture on Low). | Prompt section 10; one car in memory at a time. | built |
+| 2026-11-29 | Free paint per owned car: the car's own colour plus 8 (`Upgrades.Paints`), saved and synced; used in the endless run. | Your choice: "Free paint per car". | you |
+| 2026-11-29 | Upgrades: engine (+3% top speed per level), handling (+0.4), armour (+5%, capped at 50%), levels 0–3 per car at 300, 700 and 1,500 coins. Saved per car; the cloud merge keeps the higher level. | Your approval of the design. | you |
+| 2026-11-29 | The score server allows an engine upgrade's higher top speed: runs send `engine_level`; the rules live in `shared/cars.json` for the game and the server. The server cannot prove the upgrade is owned (as with the car). | Otherwise upgraded runs near the limit would be refused. | you |
+| 2026-11-29 | The new `submit-score` is deployed only after asking you, before any build with upgrades goes to players. | Your choice. | you |
+| 2026-11-29 | No pinch zoom (buttons and mouse wheel) and no accessories in the garage. | Accessories do not exist in the game; buttons cover zoom on every device. | built |
 
 ## Still open (yours to decide)
 

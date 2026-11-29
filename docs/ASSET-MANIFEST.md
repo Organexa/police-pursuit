@@ -10,6 +10,7 @@ _Last updated: 2026-11-29_
 | `unity/Assets/Resources/Fonts/Orbitron.ttf` | Google Fonts repository (`google/fonts`, `ofl/orbitron/Orbitron[wght].ttf`), SHA-256 `f42db2dd…87e8fd` | 38 KB | SIL Open Font License 1.1 (`Orbitron-OFL.txt`) | Headings and dashboard digits |
 | `unity/Assets/Resources/Fonts/Rajdhani-SemiBold.ttf` | Google Fonts repository (`ofl/rajdhani/Rajdhani-SemiBold.ttf`), SHA-256 `94bbd25a…f235da` | 390 KB | SIL Open Font License 1.1 (`Rajdhani-OFL.txt`) | All other UI text |
 | Brushed-metal and fade sprites | Made in code (`UI/Style.cs`) | 8×64 px, 64×1 px | Our own | Buttons, dashboard, menu shade |
+| Garage showroom (floor, wall, turntable, light bars, lights) | Made in code from primitives (`UI/Showroom.cs`) | RenderTexture 1280×640 (640×320 on Low) | Our own | 3D garage |
 | `Resources/ParkedPoliceCar/*`, `Resources/Props/*` | Local ComfyUI (SDXL Turbo image → BiRefNet → TripoSR), `tools/game_mesh.py` | ~8k triangles each | Our own (models: TripoSR MIT, BiRefNet MIT) | Parked police cars, street props |
 
 ## Made on load, not committed

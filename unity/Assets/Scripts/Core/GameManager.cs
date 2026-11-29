@@ -331,8 +331,12 @@ namespace PolicePursuit.Core
         public static int TotalCoins => SaveData.Load(SaveData.DefaultPath).coins;
 
         // Also repaints and resets the car, so the garage choice shows at once.
-        public void ApplySelectedCar() =>
-            Player.Apply(CarList.Get(SaveData.Load(SaveData.DefaultPath).selectedCar));
+        // Your car with its upgrades and paint (G4).
+        public void ApplySelectedCar()
+        {
+            var save = SaveData.Load(SaveData.DefaultPath);
+            Player.Apply(save.Driven(CarList.Get(save.selectedCar)));
+        }
 
         void OnNearMiss()
         {
@@ -373,6 +377,7 @@ namespace PolicePursuit.Core
                 near_misses = Stats.NearMisses,
                 max_wanted = Stats.MaxWanted,
                 car_id = CarList.Get(carId).Id,
+                engine_level = SaveData.Load(SaveData.DefaultPath).Level(CarList.Get(carId), Upgrade.Engine),
                 played_at = DateTime.UtcNow.ToString("o", System.Globalization.CultureInfo.InvariantCulture),
             });
             queue.Save(ScoreQueue.DefaultPath);

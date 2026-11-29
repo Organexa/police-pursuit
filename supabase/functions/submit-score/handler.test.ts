@@ -49,6 +49,21 @@ test("impossible runs are refused", () => {
   assert.equal(why({ played_at: "2026-11-19T11:59:00Z" }), "bad_time");
 });
 
+test("an engine upgrade allows its higher top speed, no more", () => {
+  const why = (change: Partial<Run>) => rejectReason({ ...good, ...change }, now);
+  const step = 0.03; // shared/cars.json upgrades.engine_step
+  const limit = (level: number) => 30 * (1 + step * level) * 60 * 1.1;
+  assert.equal(why({ engine_level: 3, distance_m: limit(3) }), null);
+  assert.equal(why({ engine_level: 3, distance_m: limit(3) + 1 }), "too_far");
+  assert.equal(why({ distance_m: limit(3) }), "too_far", "no level sent: the plain car's limit");
+  assert.equal(why({ engine_level: 0, distance_m: limit(0) + 1 }), "too_far");
+});
+
+test("a bad engine level is refused", () => {
+  assert.ok(parseRun({ ...good, engine_level: 2 }));
+  for (const level of [-1, 4, 1.5, "2"]) assert.equal(parseRun({ ...good, engine_level: level }), null, String(level));
+});
+
 // A fake Supabase: `rows` already stored for this player, `recent` uploads in the last hour.
 async function call(body: unknown, { user = true, rows = [] as unknown[], recent = 0, insert = 201 } = {}) {
   const inserted: Record<string, unknown>[] = [];

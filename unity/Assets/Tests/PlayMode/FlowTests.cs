@@ -2677,6 +2677,78 @@ public class FlowTests
         game.ToMenu();
     }
 
+    // GUI G4: the garage shows the car in the 3D showroom, and upgrades and paint change the car you drive.
+    [UnityTest]
+    public IEnumerator GarageShowroomUpgradesAndPaint()
+    {
+        yield return null;
+        var game = GameManager.Instance;
+        game.ToMenu();
+        var save = SaveData.Load(SaveData.DefaultPath);
+        save.coins = 1000;
+        save.selectedCar = "starter";
+        save.upgrades.Clear();
+        save.paints.Clear();
+        save.Save(SaveData.DefaultPath);
+        game.ApplySelectedCar();
+        var ui = Object.FindFirstObjectByType<PolicePursuit.UI.GameUI>();
+        // The showroom's camera is the first extra camera; newer editors' URP logs an editor-only shader error the first
+        // time one renders (never in a build). Let that one through, fail on any other error.
+        LogAssert.ignoreFailingMessages = true;
+        var errors = new System.Collections.Generic.List<string>();
+        Application.LogCallback watch = (message, stack, type) =>
+        {
+            if ((type == LogType.Error || type == LogType.Exception) && !message.Contains(".urtshader")) errors.Add(message);
+        };
+        Application.logMessageReceived += watch;
+        try
+        {
+            GameObject.Find("Button GARAGE").GetComponent<UnityEngine.UI.Button>().onClick.Invoke();
+            yield return null;
+            Assert.IsTrue(ui.Showroom.gameObject.activeSelf, "the showroom runs while the garage is open");
+            Assert.AreSame(ui.Showroom.Texture, GameObject.Find("Showroom view").GetComponent<UnityEngine.UI.RawImage>().texture);
+            Assert.AreEqual("NEON RUNNER", ui.GarageName.text);
+            Assert.AreEqual("SELECTED", ui.GarageStatus.text);
+            Assert.AreEqual("108 km/h", ui.StatValues[0].text);
+            Assert.AreEqual("+300", ui.UpgradeLabels[0].text);
+
+            float yaw = ui.Showroom.Yaw;
+            ui.Showroom.Turn(40);
+            yield return null;
+            Assert.AreEqual(yaw + 40, ui.Showroom.Yaw, 1, "dragging turns the car");
+
+            ui.BuyUpgrade(Upgrade.Engine);
+            Assert.AreEqual(700, SaveData.Load(SaveData.DefaultPath).coins);
+            Assert.AreEqual("111 km/h", ui.StatValues[0].text, "30 m/s +3%");
+            Assert.AreEqual(30 * 1.03f, game.Player.TopSpeed, 0.001f, "the car you drive is upgraded");
+            Assert.AreEqual("+700", ui.UpgradeLabels[0].text);
+
+            ui.SetPaint(1);
+            Assert.AreEqual(PolicePursuit.Gameplay.Shapes.Hex(Upgrades.Paints[0]), ui.Showroom.Paint);
+            Assert.AreEqual(Upgrades.Paints[0], game.Player.Spec.Color, "and repainted");
+
+            ui.ShowCar(1); // Alley Cat, locked
+            StringAssert.StartsWith("LOCKED", ui.GarageStatus.text);
+            Assert.IsFalse(ui.UpgradeButtons[0].interactable, "no upgrades on a locked car");
+            Assert.IsFalse(ui.PaintChips[1].interactable, "no paint either");
+            Assert.AreEqual(PolicePursuit.Gameplay.Shapes.Hex(CarList.Get("hatch").Color), ui.Showroom.Paint);
+
+            game.ToMenu();
+            Assert.IsFalse(ui.Showroom.gameObject.activeSelf, "and switched off with the garage");
+            CollectionAssert.IsEmpty(errors, "no other errors");
+        }
+        finally
+        {
+            Application.logMessageReceived -= watch;
+            LogAssert.ignoreFailingMessages = false;
+            var clean = SaveData.Load(SaveData.DefaultPath);
+            clean.upgrades.Clear();
+            clean.paints.Clear();
+            clean.Save(SaveData.DefaultPath);
+            game.ApplySelectedCar();
+        }
+    }
+
     [UnityTest]
     public IEnumerator HudBarsAndMiniMapFollowTheGame()
     {

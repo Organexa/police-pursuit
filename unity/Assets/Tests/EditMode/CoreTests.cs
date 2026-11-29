@@ -107,7 +107,79 @@ public class CoreTests
     class CarRow { public string id, name, color; public float top_speed_mps, handling, armor; public int price; public bool premium; }
 
     [System.Serializable]
-    class CarFile { public CarRow[] cars; }
+    class CarFile { public CarRow[] cars; public UpgradeRow upgrades; }
+
+    [System.Serializable]
+    class UpgradeRow { public int max_level; public int[] prices; public float engine_step, handling_step, armor_step, armor_max; }
+
+    [Test]
+    public void UpgradesMatchSharedFile()
+    {
+        var path = Path.Combine(Application.dataPath, "../../shared/cars.json");
+        var u = JsonUtility.FromJson<CarFile>(File.ReadAllText(path)).upgrades;
+        Assert.AreEqual(Upgrades.MaxLevel, u.max_level);
+        CollectionAssert.AreEqual(Upgrades.Prices, u.prices);
+        Assert.AreEqual(Upgrades.EngineStep, u.engine_step);
+        Assert.AreEqual(Upgrades.HandlingStep, u.handling_step);
+        Assert.AreEqual(Upgrades.ArmorStep, u.armor_step);
+        Assert.AreEqual(Upgrades.ArmorMax, u.armor_max);
+    }
+
+    [Test]
+    public void UpgradesCostCoinsStopAtTheTopAndChangeTheCar()
+    {
+        var starter = CarList.All[0];
+        var hatch = CarList.Get("hatch");
+        var save = new SaveData { coins = 3000 };
+        Assert.IsFalse(save.TryUpgrade(hatch, Upgrade.Engine), "not on a car you do not own");
+        for (int i = 0; i < Upgrades.MaxLevel; i++) Assert.IsTrue(save.TryUpgrade(starter, Upgrade.Engine));
+        Assert.AreEqual(3000 - 300 - 700 - 1500, save.coins);
+        Assert.AreEqual(3, save.Level(starter, Upgrade.Engine));
+        Assert.IsFalse(save.TryUpgrade(starter, Upgrade.Engine), "never past the top");
+        save.coins = 299;
+        Assert.IsFalse(save.TryUpgrade(starter, Upgrade.Handling), "299 coins: one short of the first level");
+        Assert.AreEqual(299, save.coins, "and nothing taken");
+        save.coins = 1000;
+        Assert.IsTrue(save.TryUpgrade(starter, Upgrade.Armor));
+        var driven = save.Driven(starter);
+        Assert.AreEqual(30 * 1.09f, driven.TopSpeed, 0.001f);
+        Assert.AreEqual(starter.Handling, driven.Handling, 0.001f);
+        Assert.AreEqual(0.05f, driven.Armor, 0.001f);
+        Assert.AreEqual(30f, starter.TopSpeed, "the list's car is untouched");
+        var heavy = Upgrades.Apply(CarList.Get("tank"), new CarUpgrades { armor = 3 }, 0);
+        Assert.AreEqual(Upgrades.ArmorMax, heavy.Armor, 0.001f, "armour is capped");
+        Assert.AreEqual(0, Upgrades.NextPrice(3));
+    }
+
+    [Test]
+    public void PaintIsFreeOnOwnedCarsAndSavesMergeTheHigherLevel()
+    {
+        var starter = CarList.All[0];
+        var save = new SaveData();
+        Assert.AreEqual(starter.Color, save.PaintFor(starter));
+        Assert.IsFalse(save.SetPaint(starter, 0x123456), "only the paint list");
+        Assert.IsFalse(save.SetPaint(CarList.Get("hatch"), Upgrades.Paints[0]), "only owned cars");
+        Assert.IsTrue(save.SetPaint(starter, Upgrades.Paints[0]));
+        Assert.AreEqual(Upgrades.Paints[0], save.Driven(starter).Color);
+        Assert.IsTrue(save.SetPaint(starter, starter.Color));
+        Assert.AreEqual(0, save.paints.Count, "back to its own colour: nothing stored");
+
+        save.upgrades.Add(new CarUpgrades { car = "starter", engine = 2, handling = 0, armor = 1 });
+        save.paints.Add(new CarPaint { car = "starter", color = Upgrades.Paints[1] });
+        var cloud = new SaveData();
+        cloud.upgrades.Add(new CarUpgrades { car = "starter", engine = 1, handling = 3, armor = 1 });
+        cloud.upgrades.Add(new CarUpgrades { car = "hatch", engine = 1 });
+        cloud.paints.Add(new CarPaint { car = "starter", color = Upgrades.Paints[2] });
+        cloud.paints.Add(new CarPaint { car = "hatch", color = Upgrades.Paints[3] });
+        save.Merge(cloud);
+        Assert.AreEqual(2, save.Level(starter, Upgrade.Engine));
+        Assert.AreEqual(3, save.Level(starter, Upgrade.Handling));
+        Assert.AreEqual(1, save.Level(CarList.Get("hatch"), Upgrade.Engine));
+        Assert.AreEqual(Upgrades.Paints[1], save.PaintFor(starter), "this phone's paint stays");
+        Assert.AreEqual(Upgrades.Paints[3], save.PaintFor(CarList.Get("hatch")), "the cloud's fills a gap");
+        save.Merge(new SaveData { upgrades = null, paints = null });
+        StringAssert.Contains("\"engine_level\":2", JsonUtility.ToJson(new QueuedRun { engine_level = 2 }), "runs tell the server the engine level");
+    }
 
     [Test]
     public void CarListMatchesSharedFile()
