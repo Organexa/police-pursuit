@@ -34,13 +34,20 @@ Each round is one sitting of about 10 minutes. Once every box for a ticket is ti
 - [x] OW34 A shower comes: rain, thicker fog; it washes prints away.
 - [x] OW35 / OW36 Puddles glow with police lights; driving through one fast splashes.
 
-## Round 5 — Midnight Prison Break (menu → Prison Break)
+## Round 5 — Midnight Prison Break (menu → Missions → 1)
 - [x] OW7 Police side: chase the escapee, stay close until they bail out, then:
 - [x] OW4 FIRE / RELOAD; the suspect shoots back; you can be put down (start over).
 - [x] OW5 PUNCH, KICK, three-hit combo, BLOCK, DODGE; spamming is refused.
 - [x] OW6 Suspect gives up; hold ARREST 2 s; they follow you, get in, deliver at the blue pad → MISSION COMPLETE, 500 coins.
 - [x] OW14 / OW15 / OW16 SIREN: lights and sound, traffic pulls over, people at corners wait, the escapee speeds up a little.
 - [x] OW7 Prisoner side: car dies at the green garage, run past the guard to the green safehouse. Also try failing (busted, or time up) and Retry.
+
+## Round 6 — Downtown Pursuit (menu → Missions → 2; opens after a Mission 1 win)
+- [ ] Police side: drive to the green pad at the jewellery store; the orange getaway car drives off as you arrive.
+- [ ] Stay close; after about 20 s dispatch lays a stinger ahead of it, it slows and stops, the driver gives up. Cuff, load, deliver at the blue pad → MISSION COMPLETE, 750 coins.
+- [ ] Fall far behind for 15 s → "The getaway car got away"; the result screen offers "From checkpoint" and starts at the store.
+- [ ] Robber side: start at the store with the police coming; green pad at the yard, then lose the police, then the green hideout pad.
+- [ ] Dispatch and crew lines appear one after another and are readable.
 
 ## Everywhere
 - [x] Frame rate feels smooth; buttons are easy to hit and don't overlap; text is readable (buttons re-spaced in `b437033`, checked on the phone 2026-11-28).

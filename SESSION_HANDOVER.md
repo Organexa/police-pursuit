@@ -73,6 +73,6 @@ Working through `docs/GAP-ANALYSIS.md` milestones in order (the user said "go in
 1. Milestone 4, phone part: real frame rates/profiler on the user's phone over USB, or Firebase Test Lab (account set up by the user).
 2. The user still has to try Settings > Controls layout (hand, button size, motion blur) on the phone; the autotest doesn't open Settings.
 3. Milestone 5 (animations): waits on the user's character-pack decision.
-4. Milestone 6 done (Mission 2; play it on the phone: Missions > Downtown Pursuit, both sides). Milestone 7 (`DECISIONS.md`, `TEST-REPORT.md`): no blockers. Local scratch tests need the Unity licence back (install Unity Hub, sign in).
+4. Milestones 6 and 7 done: Mission 2 (play it on the phone: `docs/PHONE-CHECK.md` round 6); `docs/DECISIONS.md` and `docs/TEST-REPORT.md` written 2026-11-29 (keep both current after each milestone). Local scratch tests need the Unity licence back (install Unity Hub, sign in).
 5. Optional: dismiss the "System UI isn't responding" dialog in `tools/android_autotest.py`.
 Open questions that are the user's: character art and animations; open-world scores on the leaderboard (needs a server rule); committing `docs/GAP-ANALYSIS.md`.
