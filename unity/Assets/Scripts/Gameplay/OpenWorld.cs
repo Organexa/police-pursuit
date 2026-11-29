@@ -166,6 +166,17 @@ namespace PolicePursuit.Gameplay
         public bool CarLocked { get; private set; } // broken down: cannot be driven again this attempt
         readonly System.Collections.Generic.List<GameObject> pads = new System.Collections.Generic.List<GameObject>();
         int padsShown;
+        public int PadCount => padsShown; // the mission's goal pads now showing, for the map
+        public Vector3 PadAt(int i) => pads[i].transform.localPosition;
+
+        // How close you are to losing the police (0..1): out of sight and range for LoseAfter seconds.
+        public float LoseProgress => Chased ? Mathf.Clamp01(loseTime / LoseAfter) : 0;
+
+        // Police side: whoever you are after now, the suspect on foot once they are out, else the getaway car.
+        public Transform Target =>
+            !PlayerIsPolice ? null
+            : Suspect.gameObject.activeSelf && Suspect.Now != Suspect.State.InCar ? Suspect.transform
+            : Fleer.gameObject.activeSelf ? Fleer.transform : null;
         bool reported;
 
         public string Objective => Mission != null ? Mission.Objective(this) : ArrestObjective;

@@ -29,6 +29,10 @@ namespace PolicePursuit.Gameplay
         public override string Intro => Story;
         public override float TimeLimit => Limit;
         public override int Reward => Pay;
+        protected override int Stages => 3; // respond, pursue, arrest; or yard, lose them, hideout
+        protected override float StageShare(OpenWorld w) =>
+            Side == Role.Police ? (Step == 1 ? (w.Fleer.Punctured ? 0.5f : 0) : Step == 2 ? ArrestShare(w) : 0)
+            : Step == 1 ? w.LoseProgress : 0;
         public override string SideName(Role side) => side == Role.Police ? "Police" : "Robber";
 
         public float FarFor { get; private set; } // seconds the getaway car has been out of reach

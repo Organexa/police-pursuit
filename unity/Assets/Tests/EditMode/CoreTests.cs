@@ -628,6 +628,18 @@ public class CoreTests
     }
 
     [Test]
+    public void RadioLinesSplitTheSpeakerAndClocksCountDown()
+    {
+        Assert.AreEqual(("DISPATCH", "stolen car heading north"), PolicePursuit.UI.GameUI.SplitSpeaker("Dispatch: stolen car heading north"));
+        Assert.AreEqual(("", "The prisoner bails out! Get out."), PolicePursuit.UI.GameUI.SplitSpeaker("The prisoner bails out! Get out."));
+        Assert.AreEqual("4:00", PolicePursuit.UI.GameUI.Clock(240));
+        Assert.AreEqual("0:05", PolicePursuit.UI.GameUI.Clock(4.2f), "rounded up: the last second still shows");
+        Assert.AreEqual("0:00", PolicePursuit.UI.GameUI.Clock(-3));
+        Assert.AreEqual("", PolicePursuit.UI.GameUI.NotesFor(false, false, "", 0));
+        Assert.AreEqual("TYRES BLOWN   HELICOPTER   LOSING THEM 40%", PolicePursuit.UI.GameUI.NotesFor(false, true, "HELICOPTER", 0.4f));
+    }
+
+    [Test]
     public void RpmIdlesClimbsInEachGearAndDropsAtTheChange()
     {
         float top = VehicleController.TopSpeed;

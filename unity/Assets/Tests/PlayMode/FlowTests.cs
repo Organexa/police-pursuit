@@ -2503,6 +2503,77 @@ public class FlowTests
         game.ToMenu();
     }
 
+    // GUI G2: the police pursuit HUD shows the mission's own values.
+    [UnityTest]
+    public IEnumerator PoliceHudShowsTargetRadioProgressAndGoal()
+    {
+        yield return null;
+        var game = GameManager.Instance;
+        game.ToMenu();
+        game.StartMission(PolicePursuit.Gameplay.Mission.Create(PolicePursuit.Gameplay.DowntownPursuit.MissionId,
+            PolicePursuit.Gameplay.Mission.Role.Police));
+        var world = game.World;
+        var m = world.Mission;
+        var ui = Object.FindFirstObjectByType<PolicePursuit.UI.GameUI>();
+        yield return null;
+        yield return null;
+        Assert.AreSame(PolicePursuit.UI.UITheme.Police, ui.Theme);
+        Assert.AreEqual("Respond to the alarm (green)", ui.ObjectiveText.text);
+        Assert.That(ui.TimerText.text, Is.EqualTo("4:00").Or.EqualTo("3:59"), "the mission clock");
+        Assert.IsTrue(ui.RadioPanel.activeSelf, "dispatch is talking");
+        Assert.AreEqual("DISPATCH", ui.RadioWho.text);
+        StringAssert.StartsWith("silent alarm", ui.RadioLine.text);
+        Assert.AreEqual(1, ui.MapPadCount, "the store's pad is on the map");
+        StringAssert.StartsWith("TARGET", ui.StatusText.text);
+        StringAssert.Contains("STOPPED", ui.StatusText.text, "the getaway car waits");
+        Assert.AreEqual(0, ui.StarsLit, "no wanted level when you are the police");
+        Assert.AreEqual(0f, ui.ProgressFill.anchorMax.x, 0.01f);
+
+        world.Car.Place(PolicePursuit.Gameplay.DowntownPursuit.ApproachFrom + Vector3.up * 0.6f, 0);
+        for (float t = 0; t < 2 && m.Step == 0; t += Time.deltaTime) yield return null;
+        yield return null;
+        Assert.AreEqual(1f / 3, ui.ProgressFill.anchorMax.x, 0.02f, "one of three stages done");
+        Assert.AreEqual(0, ui.MapPadCount, "no goal pad while chasing");
+    }
+
+    // GUI G2: running from the police shows them, the wanted stars and what is ahead.
+    [UnityTest]
+    public IEnumerator EscapeHudShowsPoliceStarsAndRoadblocks()
+    {
+        yield return null;
+        var game = GameManager.Instance;
+        game.ToMenu();
+        game.StartMission(PolicePursuit.Gameplay.Mission.Create(PolicePursuit.Gameplay.DowntownPursuit.MissionId,
+            PolicePursuit.Gameplay.Mission.Role.Prisoner));
+        var world = game.World;
+        var ui = Object.FindFirstObjectByType<PolicePursuit.UI.GameUI>();
+        yield return null;
+        Assert.AreSame(PolicePursuit.UI.UITheme.Escape, ui.Theme);
+        StringAssert.StartsWith("POLICE", ui.StatusText.text);
+
+        world.ChaseTime = 65;
+        yield return null;
+        Assert.AreEqual(world.Wanted, ui.StarsLit);
+        Assert.AreEqual(3, ui.StarsLit, "65 s of chase: three stars");
+
+        world.Car.Place(PolicePursuit.Gameplay.OpenWorld.Spawn, 0); // centre crossroads, facing north
+        world.Block.Spawn(new Vector2Int(2, 3), new Vector2Int(2, 4)); // across the road ahead
+        yield return null;
+        yield return null;
+        StringAssert.StartsWith("ROADBLOCK AHEAD", ui.AlertText.text);
+        StringAssert.EndsWith("+ SPIKES", ui.AlertText.text, "with the strip it lays in front of it");
+        Assert.IsTrue(ui.MapBlock.gameObject.activeSelf, "and on the map");
+
+        world.Car.Place(PolicePursuit.Gameplay.DowntownPursuit.Yard + Vector3.up * 0.6f, 0);
+        for (float t = 0; t < 2 && world.Mission.Step == 0; t += Time.deltaTime) yield return null;
+        yield return null;
+        Assert.GreaterOrEqual(ui.ProgressFill.anchorMax.x, 1f / 3 - 0.02f, "the bag is dropped: a third of the escape");
+        game.StartFreeRoam();
+        yield return null;
+        Assert.AreSame(PolicePursuit.UI.UITheme.Roam, ui.Theme);
+        Assert.IsFalse(ui.ProgressFill.parent.gameObject.activeSelf, "no mission progress in free roam");
+    }
+
     [UnityTest]
     public IEnumerator HudBarsAndMiniMapFollowTheGame()
     {

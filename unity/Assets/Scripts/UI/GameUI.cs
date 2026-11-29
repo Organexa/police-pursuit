@@ -11,7 +11,7 @@ using UnityEngine.UI;
 namespace PolicePursuit.UI
 {
     // All screens, built in code, in the look of the GUI master prompt (Style.cs, docs/GUI-MASTER-PROMPT.md).
-    public class GameUI : MonoBehaviour
+    public partial class GameUI : MonoBehaviour
     {
         // Canvas units. The reference height is 450, so one unit is about 1 dp on a landscape phone.
         static readonly Vector2 Button = new Vector2(220, 56);
@@ -53,7 +53,7 @@ namespace PolicePursuit.UI
         GameObject driveControls, footControls, camButton;
         HoldButton sprint, jump, fire, block, arrest;
         TMP_Text sirenButton;
-        TMP_Text objectiveText, missionResultText, wantedText;
+        TMP_Text objectiveText, missionResultText;
         GameObject missionIntro, missionResult, missionList, checkpointButton;
         TMP_Text introTitle, introText, prisonerButton;
         readonly System.Collections.Generic.List<TMP_Text> missionButtons = new System.Collections.Generic.List<TMP_Text>();
@@ -278,12 +278,7 @@ namespace PolicePursuit.UI
             bustText = Label(root, Middle, new Vector2(0, 80), new Vector2(400, 40), 28, TextAnchor.MiddleCenter);
             bustText.color = Gameplay.Shapes.Red;
             bustText.raycastTarget = false;
-            objectiveText = Label(root, new Vector2(0.5f, 1), new Vector2(0, -56), new Vector2(420, 28), 18, TextAnchor.MiddleCenter);
-            objectiveText.color = Style.Blue;
-            objectiveText.raycastTarget = false;
-            wantedText = Label(root, new Vector2(0.5f, 1), new Vector2(0, -84), new Vector2(420, 26), 18, TextAnchor.MiddleCenter);
-            wantedText.color = Gameplay.Shapes.Magenta;
-            wantedText.raycastTarget = false;
+            BuildPursuitHud(root);
             // Restart and Quit live in the pause menu now.
             MakeButton(root, "II", Vector2.one, new Vector2(-16, -16), new Vector2(56, 48), game.Pause);
             camButton = MakeButton(root, "CAM", Vector2.one, new Vector2(-84, -16), new Vector2(72, 48), () => game.World.CycleCamera())
@@ -420,7 +415,6 @@ namespace PolicePursuit.UI
                 if (Gameplay.KeyInput.KickPressed()) world.Melee.HeavyAttack();
                 if (Gameplay.KeyInput.DodgePressed()) Dodge();
                 ammoText.text = world.Gun.Reloading ? "Reloading..." : $"{world.Gun.Data.displayName}  {world.Gun.Ammo}/{world.Gun.Data.magazine}";
-                speedText.text = $"Police {Mathf.RoundToInt(world.PoliceDistance)} m";
             }
             else
             {
@@ -435,24 +429,14 @@ namespace PolicePursuit.UI
                 TickDashboard(world);
                 sirenButton.transform.parent.gameObject.SetActive(world.PlayerIsPolice);
                 sirenButton.text = world.SirenOn ? "SIREN ON" : "SIREN";
-                speedText.text = $"Police {Mathf.RoundToInt(world.PoliceDistance)} m"
-                    + (car.Wrecked ? "   CAR WRECKED: GET OUT" : "") // the Car bar shows the condition
-                    + (world.Punctured ? "   TYRES BLOWN" : "");
             }
-            var m = world.Mission;
-            int wanted = world.Wanted;
-            wantedText.text = wanted == 0 ? "" : "WANTED " + new string('*', wanted) + new string('-', 5 - wanted)
-                + (!world.Heli.Overhead ? "" : !world.Heli.CanSee ? "   HELICOPTER LOST YOU"
-                    : world.Heli.InBeam(world.Player.position) ? "   IN THE SEARCHLIGHT" : "   HELICOPTER");
-            objectiveText.text = m == null ? world.Objective
-                : $"{world.Objective}   {Mathf.CeilToInt(Mathf.Max(0, m.TimeLimit - m.Elapsed))} s";
-            if (m != null && m.Elapsed < m.MessageUntil) { bustText.text = m.Message; return; }
+            TickPursuit(world); // objective, clock, stars, radio, status line, progress, alerts
             bustText.text = world.ArrestProgress > 0 ? $"HANDCUFFING {Mathf.RoundToInt(world.ArrestProgress * 100)}%"
                 : world.Dog.Barking && world.Dog.HoldProgress == 0 ? "THE DOG IS BARKING"
                 : world.Dog.HoldProgress > 0 ? $"THE POLICE DOG HAS YOU {Mathf.RoundToInt(world.Dog.HoldProgress * 100)}%"
                 : world.BustProgress > 0 ? $"PULLING YOU OVER {Mathf.RoundToInt(world.BustProgress * 100)}%"
-                : world.Deliveries > 0 ? $"Suspects delivered {world.Deliveries}"
-                : world.Busts > 0 ? $"Busted {world.Busts}x" : "";
+                : world.Mission == null && world.Deliveries > 0 ? $"Suspects delivered {world.Deliveries}" // free roam's tally only
+                : world.Mission == null && world.Busts > 0 ? $"Busted {world.Busts}x" : "";
         }
 
         void UpdateTutorial()
@@ -1034,7 +1018,8 @@ namespace PolicePursuit.UI
         // roads, the park, pond and canal, the police station, and dots for you, the chasing police and the escapee.
         void BuildMiniMap(Transform root)
         {
-            var map = Box(root, "MiniMap", new Vector2(0, 1), new Vector2(16, -100), new Vector2(MapSize, MapSize), new Color(0, 0, 0, 0.55f));
+            var map = Box(root, "MiniMap", new Vector2(0, 1), new Vector2(16, -122), new Vector2(MapSize, MapSize), new Color(0, 0, 0, 0.55f));
+            map.gameObject.AddComponent<Outline>().effectColor = Style.Edge;
             map.raycastTarget = false;
             var m = map.transform;
             float s = MapScale, span = 2 * Gameplay.OpenWorld.Edge, blocks = Gameplay.OpenWorld.Blocks, pitch = Gameplay.OpenWorld.Pitch;
@@ -1061,6 +1046,7 @@ namespace PolicePursuit.UI
             MapPolice = Box(m, "Police", Middle, Vector2.zero, new Vector2(8, 8), Gameplay.Shapes.Red).rectTransform;
             MapPlayer = Box(m, "You", Middle, Vector2.zero, new Vector2(9, 9), Style.Blue).rectTransform;
             foreach (var r in new[] { MapFleer, MapPolice, MapPlayer }) r.GetComponent<Image>().raycastTarget = false;
+            BuildMapMarkers(map.rectTransform);
         }
 
         public static Vector2 MapPoint(Gameplay.OpenWorld world, Vector3 at)
@@ -1079,6 +1065,7 @@ namespace PolicePursuit.UI
             MapFleer.gameObject.SetActive(fleer);
             if (police) MapPolice.anchoredPosition = MapPoint(world, world.Police.transform.position);
             if (fleer) MapFleer.anchoredPosition = MapPoint(world, world.Fleer.transform.position);
+            TickMapMarkers(world);
         }
 
         static RectTransform Rect(string name, Transform parent)

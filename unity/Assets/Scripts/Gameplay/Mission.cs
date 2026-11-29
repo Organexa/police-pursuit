@@ -31,6 +31,16 @@ namespace PolicePursuit.Gameplay
         public abstract string Intro { get; }
         public abstract float TimeLimit { get; }
         public abstract int Reward { get; }
+        protected abstract int Stages { get; } // how many stages the progress bar is split into
+
+        // Mission progress for the HUD (GUI G2): finished stages plus how far into the current one, from real game state.
+        public float Progress(OpenWorld w) => Won ? 1 : Mathf.Clamp01((Step + Mathf.Clamp01(StageShare(w))) / Stages);
+        protected virtual float StageShare(OpenWorld w) => 0;
+
+        // How far an arrest has got: hands up, cuffed, in the car.
+        protected static float ArrestShare(OpenWorld w) =>
+            w.Suspect.Now == Suspect.State.Delivered ? 1 : w.Suspect.Now == Suspect.State.InCar ? 0.75f
+            : w.Suspect.Now == Suspect.State.Cuffed ? 0.5f : w.Suspect.CanBeCuffed ? 0.25f : 0;
         public virtual string SideName(Role side) => side == Role.Police ? "Police" : "Prisoner";
 
         public Role Side { get; }
@@ -126,6 +136,9 @@ namespace PolicePursuit.Gameplay
         public override string Intro => Story;
         public override float TimeLimit => Limit;
         public override int Reward => Pay;
+        protected override int Stages => 2; // chase then arrest, or garage then safehouse
+        protected override float StageShare(OpenWorld w) =>
+            Side != Role.Police ? 0 : Step == 0 ? Mathf.Max(PressureTime / Pressure, Elapsed / BailAfter) : ArrestShare(w);
 
         public PrisonBreak(Role side, int from = 0, float startAt = 0) : base(side, 0, 0) // no checkpoint: one stage drives into the next
         {

@@ -62,6 +62,11 @@ _Last updated: 2026-11-29_
 | 2026-11-29 | The open world now pauses (II button, Android back); Restart and Quit moved from the HUD into the pause menu. | Prompt section 7 asks for a pause button; fewer buttons on the driving screen. | built |
 | 2026-11-29 | Main menu buttons: PLAY (endless run), POLICE MODE, ESCAPE MODE, MISSIONS, GARAGE, SETTINGS, LEADERBOARD, SHOP. CAREER and PROFILE are added when those screens exist. | No button that leads nowhere. | built |
 | 2026-11-29 | Themes stay as code constants (`UI/Style.cs`) until G2 needs a second (Jailbreaker) theme; then a ScriptableObject theme. | One theme does not need an asset yet. | built |
+| 2026-11-29 | G2: one HUD layout for every mode with a per-mode accent (`UITheme` ScriptableObject: police blue, jailbreaker red, free roam silver); its code lives in `UI/GameUI.Pursuit.cs`. | Prompt section 8: different themes, consistent navigation. | built |
+| 2026-11-29 | Mission progress on the HUD is each mission's own stages plus real progress inside the stage (pressure on the escapee, stinger hit, arrest steps, how close you are to losing the police). | No fake progress values. | built |
+| 2026-11-29 | Left out of G2: police backup status (the game has no backup units), a separate emergency-light switch (lights follow the siren), a full-screen map with waypoints (no route-finding to drive it). | Prompt: only show what gameplay supports. | built |
+| 2026-11-29 | Your map marker stays blue in every mode; red is always the police, orange the suspect, green a goal. | A red you-marker on the escape side read as a police car. | built |
+| 2026-11-29 | "Suspects delivered" and "Busted" counters show in free roam only. | In missions they covered the middle of the screen with an unrelated tally. | built |
 
 ## Still open (yours to decide)
 
