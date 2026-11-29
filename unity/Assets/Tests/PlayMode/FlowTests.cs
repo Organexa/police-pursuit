@@ -2764,6 +2764,8 @@ public class FlowTests
         ui.PlayIntro();
         Assert.AreEqual(PolicePursuit.UI.GameUI.IntroPhase.Splash, ui.Intro);
         Assert.IsNotNull(GameObject.Find("Intro"));
+        yield return null;
+        Assert.AreEqual(1f, GameObject.Find("Intro").GetComponent<CanvasGroup>().alpha, "the intro is visible, not see-through");
         var seen = new System.Collections.Generic.HashSet<PolicePursuit.UI.GameUI.IntroPhase>();
         for (float t = 0; t < 10 && ui.Intro != PolicePursuit.UI.GameUI.IntroPhase.Done; t += Time.unscaledDeltaTime)
         {

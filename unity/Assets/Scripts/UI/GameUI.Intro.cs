@@ -81,6 +81,7 @@ namespace PolicePursuit.UI
         {
             skipIntro = false;
             intro.transform.SetAsLastSibling();
+            introFade.alpha = 1; // the removed ScreenFade left it at 0 (see-through)
             intro.SetActive(true);
             StartCoroutine(IntroRoutine());
         }
