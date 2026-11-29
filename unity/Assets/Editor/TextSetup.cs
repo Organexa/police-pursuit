@@ -92,6 +92,7 @@ public class TextSetup : IPreprocessBuildWithReport
         }
         int written = 0;
         var entries = new Dictionary<string, Dictionary<string, byte[]>>();
+        var seen = new List<string>(); // the first entry names, logged if nothing could be used
         using (var gz = new GZipStream(File.OpenRead(package), CompressionMode.Decompress))
         {
             var header = new byte[512];
@@ -102,10 +103,12 @@ public class TextSetup : IPreprocessBuildWithReport
                 var data = new byte[size];
                 ReadFully(gz, data);
                 ReadFully(gz, new byte[(512 - size % 512) % 512]); // padding to the next block
+                if (seen.Count < 4) seen.Add(name);
                 if (header[156] != '0' && header[156] != 0) continue; // only plain files
-                int slash = name.IndexOf('/');
-                if (slash < 0) continue;
-                string guid = name.Substring(0, slash), part = name.Substring(slash + 1);
+                // "guid/part", sometimes written as "./guid/part" by older packages.
+                var bits = name.Split(new[] { '/' }, System.StringSplitOptions.RemoveEmptyEntries);
+                if (bits.Length < 2) continue;
+                string guid = bits[bits.Length - 2], part = bits[bits.Length - 1];
                 if (!entries.TryGetValue(guid, out var parts)) entries[guid] = parts = new Dictionary<string, byte[]>();
                 parts[part] = data;
             }
@@ -113,7 +116,7 @@ public class TextSetup : IPreprocessBuildWithReport
         foreach (var parts in entries.Values)
         {
             if (!parts.TryGetValue("pathname", out var where)) continue;
-            string path = Encoding.UTF8.GetString(where).Split('\n')[0].Trim();
+            string path = Encoding.UTF8.GetString(where).Split('\n')[0].Trim().Replace('\\', '/');
             if (!path.StartsWith("Assets/TextMesh Pro")) continue; // never write anywhere else
             if (parts.TryGetValue("asset", out var asset))
             {
@@ -124,6 +127,7 @@ public class TextSetup : IPreprocessBuildWithReport
             else Directory.CreateDirectory(path); // a folder
             if (parts.TryGetValue("asset.meta", out var meta)) File.WriteAllBytes(path + ".meta", meta);
         }
+        if (written == 0) Debug.Log("TextSetup: package entries start " + string.Join(", ", seen) + "; " + entries.Count + " assets");
         return written;
     }
 
