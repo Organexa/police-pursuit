@@ -711,6 +711,16 @@ public class CoreTests
         Assert.AreEqual("TYRES BLOWN   HELICOPTER   LOSING THEM 40%", PolicePursuit.UI.GameUI.NotesFor(false, true, "HELICOPTER", 0.4f));
     }
 
+    // Measured on the emulator: start-up frames of a second or more skipped the splash and logo.
+    [Test]
+    public void IntroStepIsCappedSoASlowFrameCannotSkipAScreen()
+    {
+        Assert.AreEqual(0.016f, PolicePursuit.UI.GameUI.IntroStep(0.016f, false), 1e-6f);
+        Assert.AreEqual(PolicePursuit.UI.GameUI.MaxStep, PolicePursuit.UI.GameUI.IntroStep(3f, false));
+        Assert.AreEqual(0f, PolicePursuit.UI.GameUI.IntroStep(3f, true), "held for a screenshot");
+        Assert.Greater(PolicePursuit.UI.GameUI.SplashFor / PolicePursuit.UI.GameUI.MaxStep, 10, "the splash lasts many frames");
+    }
+
     [Test]
     public void RpmIdlesClimbsInEachGearAndDropsAtTheChange()
     {
