@@ -1,4 +1,7 @@
+using System.Collections.Generic;
 using System.IO;
+using System.IO.Compression;
+using System.Text;
 using TMPro;
 using UnityEditor;
 using UnityEditor.Build;
@@ -10,14 +13,13 @@ using UnityEngine.TextCore.LowLevel;
 // clean CI machine sets it up with its own editor's TMP version and nothing is committed from a newer local editor:
 // the TMP Essential Resources (shaders, settings) and one dynamic SDF font asset per font in Resources/Fonts.
 [InitializeOnLoad]
-class TextSetup : IPreprocessBuildWithReport
+public class TextSetup : IPreprocessBuildWithReport
 {
     const string Settings = "Assets/TextMesh Pro/Resources/TMP Settings.asset";
     public const string Folder = "Assets/Resources/UIFonts";
     public static readonly string[] Fonts = { "Orbitron", "Rajdhani-SemiBold" }; // in Assets/Resources/Fonts/*.ttf
     const string Shader = "TextMeshPro/Mobile/Distance Field";
 
-    // Right after the essentials are imported their shader may not be loadable yet: then try again on the next editor tick.
     static TextSetup()
     {
         if (!Apply()) EditorApplication.delayCall += () => Apply();
@@ -25,7 +27,10 @@ class TextSetup : IPreprocessBuildWithReport
 
     public int callbackOrder => int.MinValue + 1; // right after RenderSetup
 
-    public void OnPreprocessBuild(BuildReport report)
+    public void OnPreprocessBuild(BuildReport report) => EnsureForBuild();
+
+    // Also callable with -executeMethod TextSetup.EnsureForBuild to check a clean checkout the way the build sees it.
+    public static void EnsureForBuild()
     {
         if (!Apply()) throw new BuildFailedException("The UI font assets could not be made in " + Folder);
     }
@@ -37,10 +42,12 @@ class TextSetup : IPreprocessBuildWithReport
     {
         if (!File.Exists(Settings))
         {
-            TMP_PackageResourceImporter.ImportResources(true, false, false); // silent
+            // Unpacked by hand, not with TMP's importer: a package import is queued until the editor's next update,
+            // which a one-shot batch build never reaches.
+            UnpackEssentials();
             AssetDatabase.Refresh(ImportAssetOptions.ForceSynchronousImport);
         }
-        // Font assets need both TMP's shader and its settings asset loadable, which can take a reload after the import.
+        // Font assets need both TMP's shader and its settings asset loadable.
         if (UnityEngine.Shader.Find(Shader) == null || AssetDatabase.LoadAssetAtPath<TMP_Settings>(Settings) == null)
         {
             Debug.Log("TextSetup: TMP essentials not loaded yet");
@@ -67,5 +74,59 @@ class TextSetup : IPreprocessBuildWithReport
         }
         AssetDatabase.SaveAssets();
         return all;
+    }
+
+    // A .unitypackage is a gzipped tar with one folder per asset: "pathname" (where it goes), "asset" (the file) and
+    // "asset.meta" (kept, so the GUIDs the shaders and settings use to find each other stay the same).
+    static void UnpackEssentials()
+    {
+        var ugui = UnityEditor.PackageManager.PackageInfo.FindForAssetPath("Packages/com.unity.ugui");
+        if (ugui == null) return;
+        var package = Path.Combine(ugui.resolvedPath, "Package Resources", "TMP Essential Resources.unitypackage");
+        if (!File.Exists(package)) return;
+        var entries = new Dictionary<string, Dictionary<string, byte[]>>();
+        using (var gz = new GZipStream(File.OpenRead(package), CompressionMode.Decompress))
+        {
+            var header = new byte[512];
+            while (ReadFully(gz, header) && header[0] != 0)
+            {
+                string name = Encoding.ASCII.GetString(header, 0, 100).TrimEnd('\0');
+                long size = System.Convert.ToInt64(Encoding.ASCII.GetString(header, 124, 12).Trim('\0', ' '), 8);
+                var data = new byte[size];
+                ReadFully(gz, data);
+                ReadFully(gz, new byte[(512 - size % 512) % 512]); // padding to the next block
+                if (header[156] != '0' && header[156] != 0) continue; // only plain files
+                int slash = name.IndexOf('/');
+                if (slash < 0) continue;
+                string guid = name.Substring(0, slash), part = name.Substring(slash + 1);
+                if (!entries.TryGetValue(guid, out var parts)) entries[guid] = parts = new Dictionary<string, byte[]>();
+                parts[part] = data;
+            }
+        }
+        foreach (var parts in entries.Values)
+        {
+            if (!parts.TryGetValue("pathname", out var where)) continue;
+            string path = Encoding.UTF8.GetString(where).Split('\n')[0].Trim();
+            if (!path.StartsWith("Assets/TextMesh Pro")) continue; // never write anywhere else
+            if (parts.TryGetValue("asset", out var asset))
+            {
+                Directory.CreateDirectory(Path.GetDirectoryName(path));
+                File.WriteAllBytes(path, asset);
+            }
+            else Directory.CreateDirectory(path); // a folder
+            if (parts.TryGetValue("asset.meta", out var meta)) File.WriteAllBytes(path + ".meta", meta);
+        }
+    }
+
+    static bool ReadFully(Stream s, byte[] buffer)
+    {
+        int read = 0;
+        while (read < buffer.Length)
+        {
+            int n = s.Read(buffer, read, buffer.Length - read);
+            if (n == 0) return false;
+            read += n;
+        }
+        return true;
     }
 }
