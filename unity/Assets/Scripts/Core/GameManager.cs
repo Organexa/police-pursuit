@@ -237,12 +237,17 @@ namespace PolicePursuit.Core
         }
 
         // Freezes the world behind the result screen and saves the progress: a win pays coins and is remembered.
+        // The mission's first win on either side: what opens the next mission (the result screen says so).
+        public bool LastWasFirstWin { get; private set; }
+
         void EndMission(Mission m)
         {
             LastReward = 0;
+            LastWasFirstWin = false;
             if (m.Won)
             {
                 var save = SaveData.Load(SaveData.DefaultPath);
+                LastWasFirstWin = !save.missionsWon.Exists(w => w.StartsWith(m.Id + "_"));
                 LastReward = m.Reward;
                 save.coins += LastReward;
                 string id = m.Id + "_" + m.Side.ToString().ToLowerInvariant();

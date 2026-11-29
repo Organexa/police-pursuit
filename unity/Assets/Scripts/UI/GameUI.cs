@@ -61,7 +61,6 @@ namespace PolicePursuit.UI
         Gameplay.Mission.Role? modeSide; // POLICE MODE or ESCAPE MODE: only that side is offered
         TMP_Text listTitle;
         GameObject policeButton;
-        TMP_Text ammoText;
         GameObject crosshair;
         TouchStick stick;
         LookPad look;
@@ -235,6 +234,7 @@ namespace PolicePursuit.UI
             var bottomRight = new Vector2(1, 0);
 
             driveControls = Panel(root, "Drive", Color.clear);
+            driveControls.AddComponent<ScreenFade>(); // the control sets fade over as you get in and out
             var drive = driveControls.transform;
             roamLeft = Hold(drive, "<", Vector2.zero, new Vector2(16, 16), new Vector2(96, 96));
             roamRight = Hold(drive, ">", Vector2.zero, new Vector2(128, 16), new Vector2(96, 96));
@@ -246,6 +246,7 @@ namespace PolicePursuit.UI
             nitro = Hold(drive, "NITRO", bottomRight, new Vector2(-16, 208), new Vector2(100, 52));
 
             footControls = Panel(root, "Foot", Color.clear);
+            footControls.AddComponent<ScreenFade>();
             footControls.AddComponent<Image>().color = Color.clear; // catches camera drags behind the buttons
             look = footControls.AddComponent<LookPad>();
             var foot = footControls.transform;
@@ -258,8 +259,7 @@ namespace PolicePursuit.UI
             jump = Hold(foot, "JUMP", bottomRight, new Vector2(-146, 16), new Vector2(96, 72));
             fire = Hold(foot, "FIRE", bottomRight, new Vector2(-16, 132), new Vector2(110, 96));
             MakeButton(foot, "RELOAD", bottomRight, new Vector2(-146, 108), new Vector2(96, 48), () => game.World.Gun.Reload());
-            ammoText = Label(foot, bottomRight, new Vector2(-16, 236), new Vector2(200, 28), 18, TextAnchor.MiddleRight);
-            ammoText.raycastTarget = false;
+            BuildCombatHud(foot, root);
             MakeButton(foot, "PUNCH", bottomRight, new Vector2(-262, 16), new Vector2(96, 72), () => game.World.Melee.LightAttack());
             MakeButton(foot, "KICK", bottomRight, new Vector2(-262, 108), new Vector2(96, 56), () => game.World.Melee.HeavyAttack());
             block = Hold(foot, "BLOCK", bottomRight, new Vector2(-378, 16), new Vector2(96, 72));
@@ -313,13 +313,7 @@ namespace PolicePursuit.UI
                 () => game.StartMission(Gameplay.Mission.Create(pickedMission, Gameplay.Mission.Role.Prisoner)));
             MakeButton(missionIntro.transform, "Back", Middle, new Vector2(0, -64), Button, () => missionIntro.SetActive(false));
 
-            missionResult = Panel(safe, "Mission result", Style.Dim);
-            missionResultText = Label(missionResult.transform, Middle, new Vector2(0, 70), new Vector2(620, 160), 22, TextAnchor.MiddleCenter);
-            MakeButton(missionResult.transform, "Retry", Middle, new Vector2(-115, -64), Button,
-                () => game.StartMission(game.World.Mission.Again(false)));
-            MakeButton(missionResult.transform, "Menu", Middle, new Vector2(115, -64), Button, game.ToMenu);
-            checkpointButton = MakeButton(missionResult.transform, "From checkpoint", Middle, new Vector2(0, -128), new Vector2(440, 52),
-                () => game.StartMission(game.World.Mission.Again(true))).transform.parent.gameObject;
+            BuildResult(safe);
         }
 
         // Locked missions say what opens them; read fresh each time, so a win shows straight away.
@@ -349,15 +343,6 @@ namespace PolicePursuit.UI
             policeButton.SetActive(modeSide != Gameplay.Mission.Role.Prisoner);
             prisonerButton.transform.parent.gameObject.SetActive(modeSide != Gameplay.Mission.Role.Police);
             missionIntro.SetActive(true);
-        }
-
-        void ShowMissionResult()
-        {
-            var m = game.World.Mission;
-            checkpointButton.SetActive(!m.Won && m.Checkpoint > 0);
-            missionResultText.text = (m.Won ? "MISSION COMPLETE" : "MISSION FAILED") + "\n" + m.Describe(m.Result) +
-                $"\nTime {Mathf.FloorToInt(m.Elapsed / 60)}:{Mathf.FloorToInt(m.Elapsed % 60):00}" +
-                (game.LastReward > 0 ? $"\nReward {game.LastReward} coins" : "");
         }
 
         void Dodge()
@@ -391,6 +376,7 @@ namespace PolicePursuit.UI
             bool onFoot = world.OnFoot;
             driveControls.SetActive(!onFoot);
             footControls.SetActive(onFoot);
+            if (!onFoot) OpponentCard.SetActive(false); // it lives on the HUD root, not with the on-foot controls
             Dashboard.gameObject.SetActive(!onFoot);
             camButton.SetActive(!onFoot);
             world.NitroHeld = !onFoot && (nitro.Held || Gameplay.KeyInput.Sprint());
@@ -414,7 +400,7 @@ namespace PolicePursuit.UI
                 if (Gameplay.KeyInput.PunchPressed()) world.Melee.LightAttack();
                 if (Gameplay.KeyInput.KickPressed()) world.Melee.HeavyAttack();
                 if (Gameplay.KeyInput.DodgePressed()) Dodge();
-                ammoText.text = world.Gun.Reloading ? "Reloading..." : $"{world.Gun.Data.displayName}  {world.Gun.Ammo}/{world.Gun.Data.magazine}";
+                TickCombat(world); // weapon card, combo, guard, opponent
             }
             else
             {

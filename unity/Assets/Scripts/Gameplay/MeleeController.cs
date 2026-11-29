@@ -23,6 +23,7 @@ namespace PolicePursuit.Gameplay
         public bool Dodging => dodgeLeft > 0;
         public bool Blocking { get; private set; }
         public int Combo { get; private set; } // 1..3 within a light chain
+        public int ComboShown => Busy || sinceStrike < ComboGap + Light.Recovery ? Combo : 0; // the chain while it can still go on
 
         enum Phase { None, Windup, Active, Recovery }
         Phase phase;

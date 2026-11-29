@@ -10,6 +10,7 @@ namespace PolicePursuit.Gameplay
         public WeaponData Data { get; private set; }
         public int Ammo { get; private set; }
         public bool Reloading => reloadLeft > 0;
+        public float ReloadProgress => Reloading ? 1 - reloadLeft / Data.reloadTime : 0; // 0..1 while reloading, for the HUD
         public event Action Fired;
         public static event Action<Vector3> AnyShot; // where a shot was fired, for bystanders to hear
 

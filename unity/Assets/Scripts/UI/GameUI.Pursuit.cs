@@ -161,7 +161,7 @@ namespace PolicePursuit.UI
             if (wrecked) parts.Add("CAR WRECKED: GET OUT");
             if (punctured) parts.Add("TYRES BLOWN");
             if (sky != "") parts.Add(sky);
-            if (losing > 0) parts.Add($"LOSING THEM {Mathf.RoundToInt(losing * 100)}%");
+            if (losing >= 0.01f) parts.Add($"LOSING THEM {Mathf.RoundToInt(losing * 100)}%"); // not "0%"
             return string.Join("   ", parts);
         }
 

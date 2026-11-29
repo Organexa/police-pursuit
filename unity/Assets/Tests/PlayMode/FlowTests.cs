@@ -2574,6 +2574,109 @@ public class FlowTests
         Assert.IsFalse(ui.ProgressFill.parent.gameObject.activeSelf, "no mission progress in free roam");
     }
 
+    // GUI G3: the on-foot HUD shows the weapon, the opponent near you, the punch chain and the guard.
+    [UnityTest]
+    public IEnumerator OnFootHudShowsWeaponOpponentComboAndGuard()
+    {
+        yield return null;
+        var game = GameManager.Instance;
+        game.ToMenu();
+        game.StartFreeRoam();
+        var world = game.World;
+        world.Police.Target = null;
+        var ui = Object.FindFirstObjectByType<PolicePursuit.UI.GameUI>();
+        Assert.IsTrue(world.ExitCar());
+        yield return null;
+        yield return null;
+        Assert.AreEqual("PULSE PISTOL", ui.WeaponName.text);
+        Assert.AreEqual("12 / 12", ui.WeaponAmmo.text);
+        Assert.IsFalse(ui.OpponentCard.activeSelf, "nobody near the start");
+
+        Assert.IsTrue(world.Shoot());
+        yield return null;
+        Assert.AreEqual("11 / 12", ui.WeaponAmmo.text);
+        world.Gun.Reload();
+        yield return null;
+        yield return null;
+        Assert.Greater(ui.ReloadFill.anchorMax.x, 0, "the reload bar fills");
+
+        var suspect = world.Suspect;
+        world.Walker.Place(suspect.transform.position - Vector3.forward * 4, 0);
+        yield return null;
+        yield return null;
+        Assert.IsTrue(ui.OpponentCard.activeSelf, "the card shows for someone close");
+        Assert.AreEqual("SUSPECT", ui.OpponentName.text);
+        Assert.AreEqual("ARMED", ui.OpponentState.text);
+        Assert.AreEqual(1f, ui.OpponentHealth.anchorMax.x, 0.01f);
+        suspect.Health.TakeDamage(70);
+        yield return null;
+        Assert.AreEqual("HANDS UP", ui.OpponentState.text, "70 damage: they give up");
+        Assert.AreEqual(suspect.Health.Current / suspect.Health.Max, ui.OpponentHealth.anchorMax.x, 0.01f);
+
+        Assert.IsTrue(world.Melee.LightAttack());
+        yield return null;
+        Assert.AreEqual(1, ui.ComboLit, "first punch of a chain");
+        for (float t = 0; t < 2 && world.Melee.Busy; t += Time.deltaTime) yield return null;
+        // Hold the real BLOCK button (the HUD sets the block from it every frame).
+        var blockButton = GameObject.Find("Button BLOCK");
+        var touch = new UnityEngine.EventSystems.PointerEventData(UnityEngine.EventSystems.EventSystem.current);
+        UnityEngine.EventSystems.ExecuteEvents.Execute(blockButton, touch, UnityEngine.EventSystems.ExecuteEvents.pointerDownHandler);
+        yield return null;
+        yield return null;
+        Assert.IsTrue(world.Melee.Blocking);
+        Assert.IsTrue(ui.GuardLabel.activeSelf, "GUARD while blocking");
+        UnityEngine.EventSystems.ExecuteEvents.Execute(blockButton, touch, UnityEngine.EventSystems.ExecuteEvents.pointerUpHandler);
+        yield return null;
+        yield return null;
+        Assert.IsFalse(ui.GuardLabel.activeSelf, "and gone when let go");
+
+        world.Walker.Place(world.Car.transform.position - world.Car.transform.right * 2, 0);
+        yield return null;
+        Assert.IsTrue(world.EnterCar());
+        yield return null;
+        Assert.IsFalse(ui.OpponentCard.activeSelf, "no opponent card while driving");
+    }
+
+    // GUI G3: the result screen shows the outcome, rewards and progression, and what a first win opened.
+    [UnityTest]
+    public IEnumerator ResultScreenShowsRewardsAndUnlock()
+    {
+        yield return null;
+        var game = GameManager.Instance;
+        game.ToMenu();
+        var save = SaveData.Load(SaveData.DefaultPath);
+        save.missionsWon.Clear();
+        save.Save(SaveData.DefaultPath);
+        var ui = Object.FindFirstObjectByType<PolicePursuit.UI.GameUI>();
+
+        game.StartMission(PolicePursuit.Gameplay.Mission.Role.Prisoner);
+        var world = game.World;
+        world.Police.Target = null;
+        yield return null;
+        world.Car.Place(PolicePursuit.Gameplay.PrisonBreak.Garage + Vector3.up * 0.6f, 0);
+        for (float t = 0; t < 2 && world.Mission.Step == 0; t += Time.deltaTime) yield return null;
+        world.Police.Target = null;
+        world.Walker.Place(PolicePursuit.Gameplay.PrisonBreak.Safehouse, 0);
+        for (float t = 0; t < 2 && game.State != GameState.MissionResult; t += Time.unscaledDeltaTime) yield return null;
+        Assert.AreEqual(GameState.MissionResult, game.State);
+        Assert.AreEqual("MISSION COMPLETE", ui.ResultTitle.text);
+        Assert.AreEqual("+500", ui.ResultReward.text);
+        Assert.AreEqual("NEW MISSION UNLOCKED: DOWNTOWN PURSUIT", ui.ResultUnlock.text, "the first win opens Mission 2");
+        Assert.IsNotNull(GameObject.Find("Button NEXT MISSION"));
+        Assert.IsNull(GameObject.Find("Button From checkpoint"));
+
+        game.StartMission(PolicePursuit.Gameplay.Mission.Role.Prisoner); // win it again: nothing new opens
+        world.Police.Target = null;
+        yield return null;
+        world.Mission.End(PolicePursuit.Gameplay.Mission.Outcome.Busted);
+        for (float t = 0; t < 2 && game.State != GameState.MissionResult; t += Time.unscaledDeltaTime) yield return null;
+        Assert.AreEqual("MISSION FAILED", ui.ResultTitle.text);
+        Assert.AreEqual("-", ui.ResultReward.text, "no reward for a failed attempt");
+        Assert.AreEqual("", ui.ResultUnlock.text);
+        Assert.IsNull(GameObject.Find("Button NEXT MISSION"));
+        game.ToMenu();
+    }
+
     [UnityTest]
     public IEnumerator HudBarsAndMiniMapFollowTheGame()
     {

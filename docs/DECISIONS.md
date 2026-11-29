@@ -67,6 +67,10 @@ _Last updated: 2026-11-29_
 | 2026-11-29 | Left out of G2: police backup status (the game has no backup units), a separate emergency-light switch (lights follow the siren), a full-screen map with waypoints (no route-finding to drive it). | Prompt: only show what gameplay supports. | built |
 | 2026-11-29 | Your map marker stays blue in every mode; red is always the police, orange the suspect, green a goal. | A red you-marker on the escape side read as a police car. | built |
 | 2026-11-29 | "Suspects delivered" and "Busted" counters show in free roam only. | In missions they covered the middle of the screen with an unrelated tally. | built |
+| 2026-11-29 | G3: on-foot HUD shows a weapon card (name, rounds, reload bar), an opponent card (who, state, health) within 15 m, combo pips while a punch chain can go on, and GUARD while blocking; code in `UI/GameUI.Combat.cs`. | Prompt section 9, from real combat values. | built |
+| 2026-11-29 | No weapon selection or aim button yet: you carry one weapon and aim assist aims. | Prompt: only show what gameplay supports. | built |
+| 2026-11-29 | One result screen for complete and failed (green or red title) with time, reward, coins, missions won out of 4, and "NEW MISSION UNLOCKED" on a mission's first win, plus NEXT MISSION; failed attempts past a checkpoint keep "From checkpoint". | Prompt sections 30–32 (complete, failed, rewards and progression) without three near-copies of a screen. | built |
+| 2026-11-29 | Driving and on-foot controls fade in when they switch (0.2 s). | Prompt section 9: smooth automatic HUD transitions. | built |
 
 ## Still open (yours to decide)
 
