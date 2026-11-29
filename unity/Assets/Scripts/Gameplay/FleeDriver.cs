@@ -9,6 +9,9 @@ namespace PolicePursuit.Gameplay
         public const float Calm = 0.8f, Spooked = 0.9f, SpookRange = 40; // share of top speed; metres
         // A siren close behind makes the escapee push harder, still never as fast as the player's car.
         public bool Scared { get; set; }
+        public bool Punctured { get; set; } // over a mission's stinger: half speed
+        public Vector2Int Prev => prev; // the crossroads it last passed and the one it is driving to
+        public Vector2Int Next => next;
         VehicleController car;
         Vector2Int next, prev;
         float stuckTime, reverseLeft;
@@ -44,7 +47,7 @@ namespace PolicePursuit.Gameplay
 
         void FixedUpdate() // steer every physics step: long frames would otherwise skip corners
         {
-            car.SpeedLimit = VehicleController.TopSpeed * (Scared ? Spooked : Calm);
+            car.SpeedLimit = VehicleController.TopSpeed * (Scared ? Spooked : Calm) * (Punctured ? SpikeStrip.PuncturedScale : 1);
             if (From == null) return;
             var centre = PoliceChase.Centre(next);
             if (Vector2.Distance(new Vector2(centre.x, centre.z), new Vector2(transform.position.x, transform.position.z)) < 9)

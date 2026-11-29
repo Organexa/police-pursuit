@@ -54,7 +54,10 @@ namespace PolicePursuit.UI
         HoldButton sprint, jump, fire, block, arrest;
         Text sirenButton;
         Text objectiveText, missionResultText, wantedText;
-        GameObject missionIntro, missionResult;
+        GameObject missionIntro, missionResult, missionList, checkpointButton;
+        Text introTitle, introText, prisonerButton;
+        readonly System.Collections.Generic.List<Text> missionButtons = new System.Collections.Generic.List<Text>();
+        string pickedMission = Gameplay.PrisonBreak.MissionId;
         Text ammoText;
         GameObject crosshair;
         TouchStick stick;
@@ -95,6 +98,7 @@ namespace PolicePursuit.UI
             hud.SetActive(state == GameState.Run);
             roamHud.SetActive(state == GameState.FreeRoam);
             missionIntro.SetActive(false);
+            missionList.SetActive(false);
             missionResult.SetActive(state == GameState.MissionResult);
             if (state == GameState.MissionResult) ShowMissionResult();
             pause.SetActive(state == GameState.Pause);
@@ -275,31 +279,67 @@ namespace PolicePursuit.UI
             pads.Add((door, door.anchoredPosition, door.anchorMin));
         }
 
-        // Intro and side choice, then the result screen with Retry.
+        // Missions list, then the picked mission's intro and side choice, then the result screen with Retry.
         void BuildMission(RectTransform safe)
         {
+            missionList = Panel(safe, "Missions", Gameplay.Shapes.Dark);
+            Title(missionList, "MISSIONS", 150);
+            for (int i = 0; i < Gameplay.Mission.Ids.Length; i++)
+            {
+                string id = Gameplay.Mission.Ids[i];
+                missionButtons.Add(MakeButton(missionList.transform, "", Middle, new Vector2(0, 70 - i * 64), new Vector2(440, 52),
+                    () => OpenMission(id)));
+            }
+            MakeButton(missionList.transform, "Free roam", Middle, new Vector2(-115, -98), Button, game.StartFreeRoam);
+            MakeButton(missionList.transform, "Back", Middle, new Vector2(115, -98), Button, () => missionList.SetActive(false));
+
             missionIntro = Panel(safe, "Mission intro", Gameplay.Shapes.Dark);
-            Title(missionIntro, "MIDNIGHT PRISON BREAK", 150);
-            var intro = Label(missionIntro.transform, Middle, new Vector2(0, 75), new Vector2(620, 70), 18, TextAnchor.MiddleCenter);
-            intro.text = Gameplay.Mission.Intro + "\nWhich side are you on?";
+            introTitle = Title(missionIntro, "", 150);
+            introText = Label(missionIntro.transform, Middle, new Vector2(0, 75), new Vector2(620, 70), 18, TextAnchor.MiddleCenter);
             MakeButton(missionIntro.transform, "Play as Police", Middle, new Vector2(-115, 0), Button,
-                () => game.StartMission(Gameplay.Mission.Role.Police));
-            MakeButton(missionIntro.transform, "Play as Prisoner", Middle, new Vector2(115, 0), Button,
-                () => game.StartMission(Gameplay.Mission.Role.Prisoner));
-            MakeButton(missionIntro.transform, "Free roam", Middle, new Vector2(-115, -64), Button, game.StartFreeRoam);
-            MakeButton(missionIntro.transform, "Back", Middle, new Vector2(115, -64), Button, () => missionIntro.SetActive(false));
+                () => game.StartMission(Gameplay.Mission.Create(pickedMission, Gameplay.Mission.Role.Police)));
+            prisonerButton = MakeButton(missionIntro.transform, "", Middle, new Vector2(115, 0), Button,
+                () => game.StartMission(Gameplay.Mission.Create(pickedMission, Gameplay.Mission.Role.Prisoner)));
+            MakeButton(missionIntro.transform, "Back", Middle, new Vector2(0, -64), Button, () => missionIntro.SetActive(false));
 
             missionResult = Panel(safe, "Mission result", new Color(0.04f, 0.055f, 0.1f, 0.85f));
             missionResultText = Label(missionResult.transform, Middle, new Vector2(0, 70), new Vector2(620, 160), 22, TextAnchor.MiddleCenter);
             MakeButton(missionResult.transform, "Retry", Middle, new Vector2(-115, -64), Button,
-                () => game.StartMission(game.World.Mission.Side));
+                () => game.StartMission(game.World.Mission.Again(false)));
             MakeButton(missionResult.transform, "Menu", Middle, new Vector2(115, -64), Button, game.ToMenu);
+            checkpointButton = MakeButton(missionResult.transform, "From checkpoint", Middle, new Vector2(0, -128), new Vector2(440, 52),
+                () => game.StartMission(game.World.Mission.Again(true))).transform.parent.gameObject;
+        }
+
+        // Locked missions say what opens them; read fresh each time, so a win shows straight away.
+        public void OpenMissions()
+        {
+            var won = SaveData.Load(SaveData.DefaultPath).missionsWon;
+            for (int i = 0; i < missionButtons.Count; i++)
+            {
+                var m = Gameplay.Mission.Create(Gameplay.Mission.Ids[i], Gameplay.Mission.Role.Police);
+                bool open = Gameplay.Mission.Unlocked(m.Id, won);
+                missionButtons[i].text = $"{i + 1}  {m.Title}" + (open ? "" : $"   (win mission {i} first)");
+                missionButtons[i].transform.parent.GetComponent<UnityEngine.UI.Button>().interactable = open;
+            }
+            missionList.SetActive(true);
+        }
+
+        public void OpenMission(string id)
+        {
+            pickedMission = id;
+            var m = Gameplay.Mission.Create(id, Gameplay.Mission.Role.Police);
+            introTitle.text = m.Title;
+            introText.text = m.Intro + "\nWhich side are you on?";
+            prisonerButton.text = "Play as " + m.SideName(Gameplay.Mission.Role.Prisoner);
+            missionIntro.SetActive(true);
         }
 
         void ShowMissionResult()
         {
             var m = game.World.Mission;
-            missionResultText.text = (m.Won ? "MISSION COMPLETE" : "MISSION FAILED") + "\n" + Gameplay.Mission.Describe(m.Result) +
+            checkpointButton.SetActive(!m.Won && m.Checkpoint > 0);
+            missionResultText.text = (m.Won ? "MISSION COMPLETE" : "MISSION FAILED") + "\n" + m.Describe(m.Result) +
                 $"\nTime {Mathf.FloorToInt(m.Elapsed / 60)}:{Mathf.FloorToInt(m.Elapsed % 60):00}" +
                 (game.LastReward > 0 ? $"\nReward {game.LastReward} coins" : "");
         }
@@ -379,7 +419,7 @@ namespace PolicePursuit.UI
                 + (!world.Heli.Overhead ? "" : !world.Heli.CanSee ? "   HELICOPTER LOST YOU"
                     : world.Heli.InBeam(world.Player.position) ? "   IN THE SEARCHLIGHT" : "   HELICOPTER");
             objectiveText.text = m == null ? world.Objective
-                : $"{world.Objective}   {Mathf.CeilToInt(Mathf.Max(0, Gameplay.Mission.TimeLimit - m.Elapsed))} s";
+                : $"{world.Objective}   {Mathf.CeilToInt(Mathf.Max(0, m.TimeLimit - m.Elapsed))} s";
             if (m != null && m.Elapsed < m.MessageUntil) { bustText.text = m.Message; return; }
             bustText.text = world.ArrestProgress > 0 ? $"HANDCUFFING {Mathf.RoundToInt(world.ArrestProgress * 100)}%"
                 : world.Dog.Barking && world.Dog.HoldProgress == 0 ? "THE DOG IS BARKING"
@@ -406,7 +446,7 @@ namespace PolicePursuit.UI
             Title(menu, "POLICE PURSUIT", 150);
             menuText = Label(menu.transform, Middle, new Vector2(0, 90), new Vector2(500, 28), 18, TextAnchor.MiddleCenter);
             MakeButton(menu.transform, "Endless Run", Middle, new Vector2(-115, 30), Button, game.StartRun);
-            MakeButton(menu.transform, "Prison Break", Middle, new Vector2(115, 30), Button, () => missionIntro.SetActive(true));
+            MakeButton(menu.transform, "Missions", Middle, new Vector2(115, 30), Button, OpenMissions);
             MakeButton(menu.transform, "Garage", Middle, new Vector2(-115, -34), Button, OpenGarage);
             MakeButton(menu.transform, "Leaderboard", Middle, new Vector2(115, -34), Button, OpenBoard);
             if (Shop.Configured)

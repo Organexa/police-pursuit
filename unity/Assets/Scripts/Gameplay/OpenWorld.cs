@@ -39,6 +39,10 @@ namespace PolicePursuit.Gameplay
         public Mission Mission { get; private set; }
         public event System.Action<Mission> MissionEnded;
         public FleeDriver Fleer { get; private set; }
+        public VehicleController FleerCar { get; private set; }
+        // Laid by a mission across the road ahead of the getaway car (Mission 2); only the car it is meant for punctures.
+        public SpikeStrip MissionSpikes { get; private set; }
+        public int Shakeoffs { get; private set; } // times the police lost you
         public CivilTraffic Traffic { get; private set; }
         public Pedestrians People { get; private set; }
         public TrafficLights Lights { get; private set; }
@@ -138,7 +142,8 @@ namespace PolicePursuit.Gameplay
         }
         float loseTime;
         public bool CarLocked { get; private set; } // broken down: cannot be driven again this attempt
-        GameObject garagePad, safehousePad;
+        readonly System.Collections.Generic.List<GameObject> pads = new System.Collections.Generic.List<GameObject>();
+        int padsShown;
         bool reported;
 
         public string Objective => Mission != null ? Mission.Objective(this) : ArrestObjective;
@@ -243,8 +248,6 @@ namespace PolicePursuit.Gameplay
             Suspect.TargetMelee = Melee;
             var pad = Shapes.Box(transform, Station + Vector3.up * 0.03f, new Vector3(12, 0.04f, 12), Color.blue, glow: 1.5f);
             pad.name = "Station";
-            garagePad = Shapes.Box(transform, Mission.Garage + Vector3.up * 0.03f, new Vector3(12, 0.04f, 12), Color.green, glow: 1.5f);
-            safehousePad = Shapes.Box(transform, Mission.Safehouse + Vector3.up * 0.03f, new Vector3(10, 0.04f, 10), Color.green, glow: 1.5f);
             Traffic = new GameObject("Traffic").AddComponent<CivilTraffic>();
             Traffic.transform.SetParent(transform, false);
             Traffic.Player = Car.transform;
@@ -281,6 +284,9 @@ namespace PolicePursuit.Gameplay
             BridgeSpikes = new GameObject("Bridge spikes").AddComponent<SpikeStrip>();
             BridgeSpikes.transform.SetParent(transform, false);
             BridgeSpikes.Init();
+            MissionSpikes = new GameObject("Mission spikes").AddComponent<SpikeStrip>();
+            MissionSpikes.transform.SetParent(transform, false);
+            MissionSpikes.Init(Road - 1);
             Block.Spawned += () => Spikes.Spawn(Block.From, Block.To, 0.5f - RoadBlock.SpikesBefore / Pitch);
             Traffic.MoreSirens = Block.Cars; // only count while they are driving: a parked roadblock is silent
             Lights = new GameObject("Traffic lights").AddComponent<TrafficLights>();
@@ -292,43 +298,66 @@ namespace PolicePursuit.Gameplay
             People.PoliceCar = Police.transform;
             People.PoliceVehicle = Police.GetComponent<VehicleController>();
             People.PlayerCar = Car;
-            Fleer = VehicleController.Create(transform, Mission.FleeSpawn, Shapes.Hex(0xFF8A00)).gameObject.AddComponent<FleeDriver>();
+            FleerCar = VehicleController.Create(transform, PrisonBreak.FleeSpawn, Shapes.Hex(0xFF8A00));
+            Fleer = FleerCar.gameObject.AddComponent<FleeDriver>();
             // Every light bar the puddles can pick up: the chaser, the roadblock cars, your own on the police side.
             Puddles.Lights.Add(Police.GetComponent<VehicleController>());
             Puddles.Lights.AddRange(Block.Cars);
             Puddles.Lights.Add(Car);
             Puddles.Drivers.AddRange(Puddles.Lights); // the same cars, plus civilian traffic
-            Puddles.Drivers.Add(Fleer.GetComponent<VehicleController>());
+            Puddles.Drivers.Add(FleerCar);
             Puddles.Traffic = Traffic;
             Puddles.PlayerCar = Car;
             Puddles.PlayerSplashed += () => Core.GameManager.Instance?.Sound?.Splash();
             Begin(null);
         }
 
-        // Starts free roam (null) or a fresh attempt at the mission as `side`.
-        public void Begin(Mission.Role? side)
+        // Starts free roam (null) or an attempt at `mission`: the world is reset, then the mission sets its stage up.
+        public void Begin(Mission mission)
         {
-            Mission = side == null ? null : new Mission(side.Value);
+            Mission = mission;
             reported = false;
             ResetCar();
             Sky.ResetWeather(); // a fresh visit starts dry; a bust does not change the weather
-            bool police = side == Mission.Role.Police, prisoner = side == Mission.Role.Prisoner;
+            bool police = PlayerIsPolice;
             SirenOn = false;
             if (police) Car.AddLightBar(); // stays fitted afterwards, dark unless the siren is on
             Police.gameObject.SetActive(!police);
-            Fleer.gameObject.SetActive(police);
-            Fleer.enabled = true;
-            Fleer.GetComponent<VehicleController>().Handbrake = false;
-            Fleer.GetComponent<VehicleController>().Place(transform.TransformPoint(Mission.FleeSpawn), 0);
-            Fleer.StartAt(PoliceChase.Node(Spawn), PoliceChase.Node(Spawn) + Vector2Int.up);
-            garagePad.SetActive(prisoner);
-            safehousePad.SetActive(prisoner);
-            Suspect.Colour = prisoner ? Color.blue : Shapes.Hex(0xFF8A00);
-            PlaceSuspect(prisoner ? Mission.GuardPost : SuspectPost);
-            Suspect.gameObject.SetActive(!police); // the escapee appears when they bail out
+            Fleer.Punctured = false;
+            Fleer.gameObject.SetActive(false);
+            HidePads();
+            Suspect.Colour = Shapes.Hex(0xFF8A00);
+            PlaceSuspect(SuspectPost);
+            Mission?.Setup(this);
         }
 
-        public void Restart() => Begin(Mission?.Side);
+        public void Restart() => Begin(Mission?.Again(false));
+
+        // The mission's getaway car drives off from crossroads `from` towards `towards`, wherever it stands now.
+        public void StartFleer(Vector2Int from, Vector2Int towards)
+        {
+            Fleer.gameObject.SetActive(true);
+            Fleer.enabled = true;
+            FleerCar.Handbrake = false;
+            Fleer.StartAt(from, towards);
+        }
+
+        // Green goal pads for the mission's current stage.
+        public void ShowPad(Vector3 at, float size)
+        {
+            if (padsShown == pads.Count) pads.Add(Shapes.Box(transform, Vector3.zero, Vector3.one, Color.green, glow: 1.5f));
+            var pad = pads[padsShown++];
+            pad.name = "Mission pad";
+            pad.transform.localPosition = at + Vector3.up * 0.03f;
+            pad.transform.localScale = new Vector3(size, 0.04f, size);
+            pad.SetActive(true);
+        }
+
+        public void HidePads()
+        {
+            foreach (var p in pads) p.SetActive(false);
+            padsShown = 0;
+        }
 
         // The player's own siren, only when playing the police side: lights flash and traffic makes way.
         public bool PlayerIsPolice => Mission != null && Mission.Side == Mission.Role.Police;
@@ -521,6 +550,7 @@ namespace PolicePursuit.Gameplay
             TunnelSpikes.Clear();
             noTunnelSpikesUntil = 0;
             BridgeSpikes.Clear();
+            MissionSpikes.Clear();
             noBridgeSpikesUntil = 0;
             wasInTunnel = false;
             heliOverheadFor = 0;
@@ -631,7 +661,7 @@ namespace PolicePursuit.Gameplay
             ChaseTime += dt;
             bool hidden = Hidden(PoliceDistance, Police.InSight, Heli.InBeam(Player.position), Dog.Barking);
             loseTime = hidden ? loseTime + dt : 0;
-            if (loseTime > LoseAfter) { ChaseTime = loseTime = 0; } // lost them, for now
+            if (loseTime > LoseAfter) ShakeOff();
             if (Wanted >= Helicopter.FromWanted)
             {
                 if (!Heli.gameObject.activeSelf) Heli.Arrive(Player.position);
@@ -639,6 +669,13 @@ namespace PolicePursuit.Gameplay
                 Heli.Tick(Player.position, velocity, dt, !InTunnel(Player.position) && !HiddenInTraffic);
             }
             else if (Heli.gameObject.activeSelf) Heli.Leave();
+        }
+
+        // Lost them, for now: the stars go, the chase carries on along the roads.
+        public void ShakeOff()
+        {
+            ChaseTime = loseTime = 0;
+            Shakeoffs++;
         }
 
         // Runs after the UI and tests have set ArrestHeld for this frame.

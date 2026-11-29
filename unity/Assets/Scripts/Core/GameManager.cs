@@ -212,10 +212,11 @@ namespace PolicePursuit.Core
 
         // Open-world mode: hides the endless road and shows the district. No score, coins or wanted level yet.
         public void StartFreeRoam() => EnterWorld(null);
-        public void StartMission(Mission.Role side) => EnterWorld(side);
+        public void StartMission(Mission.Role side) => StartMission(Mission.Create(PrisonBreak.MissionId, side));
+        public void StartMission(Mission mission) => EnterWorld(mission);
         public int LastReward { get; private set; }
 
-        void EnterWorld(Mission.Role? side)
+        void EnterWorld(Mission mission)
         {
             StopAllCoroutines();
             SetFrozen(false);
@@ -226,7 +227,7 @@ namespace PolicePursuit.Core
                 World.MissionEnded += EndMission;
             }
             World.gameObject.SetActive(true);
-            World.Begin(side);
+            World.Begin(mission);
             SetState(GameState.FreeRoam);
         }
 
@@ -237,9 +238,9 @@ namespace PolicePursuit.Core
             if (m.Won)
             {
                 var save = SaveData.Load(SaveData.DefaultPath);
-                LastReward = Mission.Reward;
+                LastReward = m.Reward;
                 save.coins += LastReward;
-                string id = Mission.Id + "_" + m.Side.ToString().ToLowerInvariant();
+                string id = m.Id + "_" + m.Side.ToString().ToLowerInvariant();
                 if (!save.missionsWon.Contains(id)) save.missionsWon.Add(id);
                 save.Save(SaveData.DefaultPath);
                 Cloud.MarkDirty();

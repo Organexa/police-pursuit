@@ -59,7 +59,13 @@ namespace PolicePursuit.Gameplay
 
         void MaybeSurrender()
         {
-            if (Now != State.Armed || Health.Down || Health.Current > Health.Max * SurrenderAt) return;
+            if (Health.Current <= Health.Max * SurrenderAt) Surrender();
+        }
+
+        // Hands up: can be cuffed, can no longer be hurt. Also scripted by missions.
+        public void Surrender()
+        {
+            if (Now != State.Armed || Health.Down) return;
             Now = State.Surrendered;
             Protect();
             hands.SetActive(true);

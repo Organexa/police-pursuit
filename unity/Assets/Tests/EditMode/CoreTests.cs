@@ -390,6 +390,26 @@ public class CoreTests
     }
 
     [Test]
+    public void MissionsUnlockInStoryOrderAndRetryFromTheStart()
+    {
+        var none = new System.Collections.Generic.List<string>();
+        Assert.IsTrue(Mission.Unlocked(PrisonBreak.MissionId, none));
+        Assert.IsFalse(Mission.Unlocked(DowntownPursuit.MissionId, none));
+        Assert.IsTrue(Mission.Unlocked(DowntownPursuit.MissionId, new System.Collections.Generic.List<string> { "midnight_prison_break_prisoner" }));
+        Assert.IsFalse(Mission.Unlocked("no_such_mission", none));
+        var m = Mission.Create(DowntownPursuit.MissionId, Mission.Role.Prisoner, 1, 42);
+        Assert.IsInstanceOf<DowntownPursuit>(m);
+        Assert.AreEqual("Robber", m.SideName(Mission.Role.Prisoner));
+        Assert.AreEqual(1, m.Step);
+        Assert.AreEqual(42f, m.Elapsed);
+        var fresh = m.Again(false);
+        Assert.AreEqual(0, fresh.Step);
+        Assert.AreEqual(0, fresh.Elapsed);
+        Assert.AreEqual(Mission.Role.Prisoner, fresh.Side);
+        Assert.IsInstanceOf<PrisonBreak>(Mission.Create(PrisonBreak.MissionId, Mission.Role.Police));
+    }
+
+    [Test]
     public void MissionsWonMergeAndFleeingPicksTheFarRoad()
     {
         var local = new SaveData();
