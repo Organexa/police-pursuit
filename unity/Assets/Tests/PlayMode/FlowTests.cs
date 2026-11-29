@@ -752,18 +752,18 @@ public class FlowTests
         Assert.AreEqual(GraphicsPresets.MaxCars(GraphicsPresets.Load()), people.Count);
 
         var starts = people.ConvertAll(p => p.transform.position);
-        // Anyone who waited at a corner, or dived out of a car's way (frozen for DiveFor), may not have got far.
-        var waited = people.ConvertAll(p => p.WaitingToCross || p.Diving);
+        // Anyone who waited at a corner at any point may not have got far.
+        var waited = people.ConvertAll(p => p.WaitingToCross);
         for (float t = 0; t < 2; t += Time.deltaTime)
         {
             yield return null;
-            for (int i = 0; i < people.Count; i++) waited[i] |= people[i].WaitingToCross || people[i].Diving;
+            for (int i = 0; i < people.Count; i++) waited[i] |= people[i].WaitingToCross;
         }
         float half = PolicePursuit.Gameplay.Pedestrian.WalkHalf;
         for (int i = 0; i < people.Count; i++)
         {
             var p = people[i];
-            if (!waited[i]) Assert.Greater(Vector3.Distance(p.transform.position, starts[i]), 1, "walks (unless waiting at a corner or diving)");
+            if (!waited[i]) Assert.Greater(Vector3.Distance(p.transform.position, starts[i]), 1, "walks (unless waiting at a corner)");
             var off = p.transform.position - p.Block;
             float ring = Mathf.Max(Mathf.Abs(off.x), Mathf.Abs(off.z));
             if (!p.Crossing) Assert.AreEqual(half, ring, 0.8f, "stays on the pavement (or is on a crossing)");
@@ -867,6 +867,31 @@ public class FlowTests
         Assert.AreEqual(2, crossed.gameObject.layer, "back on the pavement, out of the way of shots again");
         var off = crossed.transform.position - crossed.Block;
         Assert.AreEqual(PolicePursuit.Gameplay.Pedestrian.WalkHalf, Mathf.Max(Mathf.Abs(off.x), Mathf.Abs(off.z)), 0.8f, "on the next block's pavement");
+    }
+
+    // Walking anticlockwise round the district's outer corner, where there is no road to cross: they used to be put
+    // back on the corner every frame and stood there for good.
+    [UnityTest]
+    public IEnumerator PedestrianWalksBackwardsPastAnOuterCorner()
+    {
+        yield return null;
+        float chance = PolicePursuit.Gameplay.Pedestrian.CrossChance;
+        var parent = new GameObject("Corner test");
+        try
+        {
+            PolicePursuit.Gameplay.Pedestrian.CrossChance = 1; // tries to cross at every corner it reaches
+            var block = new Vector3(-1.5f * PolicePursuit.Gameplay.OpenWorld.Pitch, 0, -1.5f * PolicePursuit.Gameplay.OpenWorld.Pitch); // south-west
+            var p = PolicePursuit.Gameplay.Pedestrian.Create(parent.transform, block, 1, -1, Color.white); // 1 m before its outer corner
+            var corner = PolicePursuit.Gameplay.Pedestrian.Loop(block, PolicePursuit.Gameplay.Pedestrian.WalkHalf, 0);
+            for (float t = 0; t < 4; t += Time.deltaTime) yield return null;
+            Assert.IsFalse(p.WaitingToCross || p.Crossing, "no road to cross out there");
+            Assert.Greater(Vector3.Distance(p.transform.position, corner), 2, "walks on round the corner");
+        }
+        finally
+        {
+            PolicePursuit.Gameplay.Pedestrian.CrossChance = chance;
+            Object.Destroy(parent);
+        }
     }
 
     [UnityTest]
