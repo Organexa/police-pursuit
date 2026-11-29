@@ -963,11 +963,12 @@ namespace PolicePursuit.UI
                 rpmLamps[i] = Box(d, "Rpm", Vector2.zero, new Vector2(11 + i * 16, 66), new Vector2(13, 8), LampOff);
                 rpmLamps[i].raycastTarget = false;
             }
-            DashSpeed = Heading(d, Vector2.zero, new Vector2(10, 24), new Vector2(120, 38), 28, TextAnchor.MiddleLeft);
+            // Rajdhani, not Orbitron: Orbitron's slashed zero made a stopped car read as a "no" sign.
+            DashSpeed = Label(d, Vector2.zero, new Vector2(10, 24), new Vector2(120, 38), 34, TextAnchor.MiddleLeft);
             var unit = Label(d, Vector2.zero, new Vector2(11, 12), new Vector2(60, 12), 10, TextAnchor.MiddleLeft);
             unit.text = "KM/H";
             unit.color = Style.Muted;
-            DashGear = Heading(d, new Vector2(1, 0), new Vector2(-12, 24), new Vector2(50, 38), 28, TextAnchor.MiddleRight);
+            DashGear = Label(d, new Vector2(1, 0), new Vector2(-12, 24), new Vector2(50, 38), 34, TextAnchor.MiddleRight);
             var gear = Label(d, new Vector2(1, 0), new Vector2(-12, 12), new Vector2(50, 12), 10, TextAnchor.MiddleRight);
             gear.text = "GEAR";
             gear.color = Style.Muted;
