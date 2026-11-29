@@ -60,7 +60,7 @@ _Last updated: 2026-11-29_
 | 2026-11-29 | Nitro is real gameplay in the open world: 1.6× torque and 120% top speed for 4 s, refills in 20 s once let go; police stay slower than your normal top speed. | The prompt forbids fake HUD values; a nitro meter needs nitro. | you |
 | 2026-11-29 | RPM and gear on the dashboard come from the engine sound's five-gear model; no separate fake gauge. | One model drives what you hear and what you see. | built |
 | 2026-11-29 | The open world now pauses (II button, Android back); Restart and Quit moved from the HUD into the pause menu. | Prompt section 7 asks for a pause button; fewer buttons on the driving screen. | built |
-| 2026-11-29 | Main menu buttons: PLAY (endless run), POLICE MODE, ESCAPE MODE, MISSIONS, GARAGE, SETTINGS, LEADERBOARD, SHOP. CAREER and PROFILE are added when those screens exist. | No button that leads nowhere. | built |
+| 2026-11-29 | Main menu buttons: PLAY (endless run), POLICE MODE, ESCAPE MODE, MISSIONS, CAREER, GARAGE, PROFILE, SETTINGS, LEADERBOARD, SHOP (CAREER and PROFILE since 2026-11-30). | No button that leads nowhere. | built |
 | 2026-11-29 | Themes stay as code constants (`UI/Style.cs`) until G2 needs a second (Jailbreaker) theme; then a ScriptableObject theme. | One theme does not need an asset yet. | built |
 | 2026-11-29 | G2: one HUD layout for every mode with a per-mode accent (`UITheme` ScriptableObject: police blue, jailbreaker red, free roam silver); its code lives in `UI/GameUI.Pursuit.cs`. | Prompt section 8: different themes, consistent navigation. | built |
 | 2026-11-29 | Mission progress on the HUD is each mission's own stages plus real progress inside the stage (pressure on the escapee, stinger hit, arrest steps, how close you are to losing the police). | No fake progress values. | built |
@@ -80,6 +80,14 @@ _Last updated: 2026-11-29_
 | 2026-11-29 | The device autotest also opens the garage and takes a screenshot of the showroom, and checks the start-up screens. | The showroom with the real car model can only be seen on a device. | you |
 | 2026-11-29 | G5 start-up: Organexa splash, Police Pursuit logo, then a loading screen whose bar follows real work (the open-world city is built there, so the first visit no longer stalls). The game waits paused underneath; a tap skips ahead; nothing here changes which screen you land on. | Prompt section 5, screens 1–3; no fake progress. | built |
 | 2026-11-29 | G5 settings: one screen with tabs (Graphics, Audio, Controls, Camera, Accessibility, Privacy); new options: default driving view, look sensitivity on foot, reduced motion (no fades, flashing bars, press animations or showroom spin). Language is shown as English only. | Prompt section 5, screens 33–40; the game has no other language yet. | built |
+
+| 2026-11-30 | Career is a rank ladder: 10 ranks (Rookie to Chief at 0, 500, 1.5k, 3k, 5k, 8k, 12k, 17k, 23k, 30k XP); reaching the n-th rank pays 100 x n coins once. XP = 1 per 100 m in the endless run, 5 per near miss, 50 per arrest, 50 per escape, 200 per mission side won. | Your choice ("Rank ladder") and approval of the design. | you |
+| 2026-11-30 | XP is worked out from saved lifetime totals, never stored, so every phone shows the same rank after a cloud merge; the highest rank paid is saved so a reward is never paid twice. | One source of truth; no drift between phones. | built |
+| 2026-11-30 | Profile shows the Google name (or GUEST), rank, endless-run totals (best, coins, runs, distance, near misses), city totals (arrests, escapes, busted, time) and the garage (cars owned, upgrade levels, achievements). | Your choice of all three groups. | you |
+| 2026-11-30 | 12 in-game achievements, each paying coins once, saved and synced (union in the cloud merge), announced with a pop-up; no Google Play Games. | Your choice ("In-game, synced"); Play Games needs a Play Console setup. | you |
+| 2026-11-30 | Lifetime totals merge as the larger of the two phones' values, not the sum. | A sum would count the same play twice after each sync; one phone is the norm. | built |
+| 2026-11-30 | Ranks and achievements reached before they existed are paid at the first start (end of the intro), and after a purchase or a cloud merge. | Existing players are not left behind. | built |
+| 2026-11-30 | "Collector" needs every car, premium cars (bought with money) included. | As approved ("every car owned"); change it to coin cars only if you prefer. | you |
 
 ## Still open (yours to decide)
 

@@ -168,6 +168,7 @@ namespace PolicePursuit.UI
             save.Select(car);
             save.Save(SaveData.DefaultPath);
             if (bought) game.Cloud.MarkDirty();
+            if (bought) game.PayEarned(); // Collector
             game.ApplySelectedCar();
             ShowCar(carIndex);
         }
@@ -179,6 +180,7 @@ namespace PolicePursuit.UI
             if (!save.TryUpgrade(car, u)) return;
             save.Save(SaveData.DefaultPath);
             game.Cloud.MarkDirty();
+            game.PayEarned(); // Fully Tuned
             game.ApplySelectedCar();
             ShowCar(carIndex);
         }

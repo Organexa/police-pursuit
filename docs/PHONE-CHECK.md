@@ -59,5 +59,11 @@ Each round is one sitting of about 10 minutes. Once every box for a ticket is ti
 - [ ] Garage: the real car turns on the turntable (drag), zoom, paint, upgrades with coins; locked cars show their price.
 - [ ] Settings: each tab; Reduced motion stops fades and flashing; Driving view and Look sensitivity take effect.
 
+## Round 8 — Career, profile and achievements (build after `a4098b7`)
+- [ ] Menu: CAREER and PROFILE buttons; all seven column buttons fit between the light bar and the bottom row.
+- [ ] Career: your rank, the XP bar and the next reward; each mission's sides show WON or -.
+- [ ] Profile: your Google name (or GUEST), the three columns of totals; ACHIEVEMENTS opens the list.
+- [ ] Play: finish a run, arrest a suspect, lose the police; the totals go up and a pop-up announces a new rank or achievement.
+
 ## Everywhere
 - [x] Frame rate feels smooth; buttons are easy to hit and don't overlap; text is readable (buttons re-spaced in `b437033`, checked on the phone 2026-11-28).

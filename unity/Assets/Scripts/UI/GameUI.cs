@@ -107,6 +107,7 @@ namespace PolicePursuit.UI
             consent.SetActive(false);
             shop.SetActive(false);
             deleteScreen.SetActive(false);
+            HideCareerScreens();
             popup.text = "";
             UpdateTutorial();
 
@@ -458,6 +459,7 @@ namespace PolicePursuit.UI
             BuildSettings(safe); // GameUI.Settings.cs
 
             BuildGarage(safe);
+            BuildCareer(safe); // GameUI.Career.cs: career, profile, achievements
             BuildBoard(safe);
             BuildShop(safe);
             BuildDelete(safe);
@@ -466,7 +468,7 @@ namespace PolicePursuit.UI
         }
 
         // Main menu (GUI G1, master prompt section 6): brand and a button column over a graphite fade on the left, the
-        // night road and your car showing on the right. CAREER and PROFILE join the column once those screens exist.
+        // night road and your car showing on the right.
         void BuildMenu(RectTransform safe)
         {
             menu = Panel(safe, "Menu", Color.clear);
@@ -488,12 +490,20 @@ namespace PolicePursuit.UI
             LightBar(root, topLeft, new Vector2(42, -90), 180);
 
             var left = new Vector2(0, 0.5f);
-            var size = new Vector2(250, 44);
-            MakeButton(root, "PLAY", left, new Vector2(40, 74), size, game.StartRun);
-            MakeButton(root, "POLICE MODE", left, new Vector2(40, 22), size, () => OpenMissions(Gameplay.Mission.Role.Police));
-            MakeButton(root, "ESCAPE MODE", left, new Vector2(40, -30), size, () => OpenMissions(Gameplay.Mission.Role.Prisoner));
-            MakeButton(root, "MISSIONS", left, new Vector2(40, -82), size, () => OpenMissions());
-            MakeButton(root, "GARAGE", left, new Vector2(40, -134), size, OpenGarage);
+            // Seven buttons between the light bar and the bottom row: 38 high, 42 apart, 6 clear of each.
+            var size = new Vector2(250, 38);
+            var column = new (string label, UnityEngine.Events.UnityAction click)[]
+            {
+                ("PLAY", game.StartRun),
+                ("POLICE MODE", () => OpenMissions(Gameplay.Mission.Role.Police)),
+                ("ESCAPE MODE", () => OpenMissions(Gameplay.Mission.Role.Prisoner)),
+                ("MISSIONS", () => OpenMissions()),
+                ("CAREER", OpenCareer),
+                ("GARAGE", OpenGarage),
+                ("PROFILE", OpenProfile),
+            };
+            for (int i = 0; i < column.Length; i++)
+                MakeButton(root, column[i].label, left, new Vector2(40, 108 - i * 42), size, column[i].click);
 
             var small = new Vector2(124, 40);
             MakeButton(root, "SETTINGS", Vector2.zero, new Vector2(40, 16), small, OpenSettings);

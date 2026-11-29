@@ -69,6 +69,17 @@ namespace PolicePursuit.Core
     public class AuthUser
     {
         public string id;
+        public AuthUserMetadata user_metadata; // filled from the Google account at sign-in
+        // Shown on the profile; sessions saved before this field existed have no name.
+        public string DisplayName => user_metadata == null ? ""
+            : !string.IsNullOrWhiteSpace(user_metadata.full_name) ? user_metadata.full_name.Trim()
+            : (user_metadata.name ?? "").Trim();
+    }
+
+    [Serializable]
+    public class AuthUserMetadata
+    {
+        public string full_name, name;
     }
 
     // Optional Google sign-in: Android account picker -> Google ID token -> Supabase session.

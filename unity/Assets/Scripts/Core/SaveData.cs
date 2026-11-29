@@ -35,6 +35,17 @@ namespace PolicePursuit.Core
         public List<CarUpgrades> upgrades = new List<CarUpgrades>(); // per car, only cars with any level
         public List<CarPaint> paints = new List<CarPaint>(); // per car, only cars repainted
 
+        // Lifetime totals (Profile, career XP and achievements: Core/Career.cs).
+        public int runs;            // finished endless runs (tutorial not counted)
+        public double distanceM;    // endless-run distance
+        public int nearMisses;      // endless-run near misses
+        public int arrests;         // suspects delivered to the station in the city
+        public int escapes;         // times you lost the police in the city
+        public int busted;          // times the police caught you in the city
+        public double cityTimeS;    // time played in the city (missions and free roam)
+        public int rankPaid;        // highest career rank whose coin reward was paid
+        public List<string> achievements = new List<string>(); // earned (and paid) achievement ids
+
         public bool Owns(Car car) => car == CarList.All[0] || unlockedCars.Contains(car.Id);
 
         // Premium cars are never sold for coins (IAP, F10).
@@ -83,13 +94,26 @@ namespace PolicePursuit.Core
         }
 
         // Cloud save rules: coins = max, best = max, cars and won missions = union, upgrade levels = the higher per car,
-        // paint = this phone's unless only the cloud has one; everything else stays local.
+        // paint = this phone's unless only the cloud has one, lifetime totals and paid rank = max, achievements = union;
+        // everything else stays local.
         // shortcut: max can give back coins spent while offline; that only affects the player's own game (TRD §5).
+        // shortcut: max keeps the larger of two phones' totals instead of adding them; fine while one phone is the norm.
         public void Merge(SaveData cloud)
         {
             if (cloud == null) return;
             coins = Math.Max(coins, cloud.coins);
             bestScore = Math.Max(bestScore, cloud.bestScore);
+            runs = Math.Max(runs, cloud.runs);
+            distanceM = Math.Max(distanceM, cloud.distanceM);
+            nearMisses = Math.Max(nearMisses, cloud.nearMisses);
+            arrests = Math.Max(arrests, cloud.arrests);
+            escapes = Math.Max(escapes, cloud.escapes);
+            busted = Math.Max(busted, cloud.busted);
+            cityTimeS = Math.Max(cityTimeS, cloud.cityTimeS);
+            rankPaid = Math.Max(rankPaid, cloud.rankPaid);
+            if (cloud.achievements != null)
+                foreach (var id in cloud.achievements)
+                    if (!achievements.Contains(id)) achievements.Add(id);
             if (cloud.missionsWon != null)
                 foreach (var id in cloud.missionsWon)
                     if (!missionsWon.Contains(id)) missionsWon.Add(id);

@@ -472,6 +472,7 @@ public class FlowTests
         yield return null;
         var game = GameManager.Instance;
         game.ToMenu();
+        var before = SaveData.Load(SaveData.DefaultPath); // the career may pay for arrests and escapes too
         int coins = GameManager.TotalCoins;
         game.StartMission(PolicePursuit.Gameplay.Mission.Role.Police);
         var world = game.World;
@@ -513,7 +514,7 @@ public class FlowTests
         Assert.AreEqual(GameState.MissionResult, game.State);
         Assert.AreEqual(PolicePursuit.Gameplay.Mission.Outcome.Captured, m.Result);
         Assert.AreEqual(0f, Time.timeScale, "frozen behind the result screen");
-        Assert.AreEqual(coins + PolicePursuit.Gameplay.PrisonBreak.Pay, GameManager.TotalCoins);
+        Assert.AreEqual(coins + PolicePursuit.Gameplay.PrisonBreak.Pay + CareerPaid(before), GameManager.TotalCoins);
         Assert.Contains("midnight_prison_break_police", SaveData.Load(SaveData.DefaultPath).missionsWon);
         Assert.IsNotNull(GameObject.Find("Mission result"));
     }
@@ -564,6 +565,7 @@ public class FlowTests
         yield return null;
         var game = GameManager.Instance;
         game.ToMenu();
+        var before = SaveData.Load(SaveData.DefaultPath); // the career may pay for arrests and escapes too
         int coins = GameManager.TotalCoins;
         game.StartMission(PolicePursuit.Gameplay.Mission.Create(PolicePursuit.Gameplay.DowntownPursuit.MissionId,
             PolicePursuit.Gameplay.Mission.Role.Police));
@@ -616,7 +618,7 @@ public class FlowTests
         for (float t = 0; t < 3 && game.State != GameState.MissionResult; t += Time.unscaledDeltaTime) yield return null;
 
         Assert.AreEqual(PolicePursuit.Gameplay.Mission.Outcome.Captured, m.Result);
-        Assert.AreEqual(coins + PolicePursuit.Gameplay.DowntownPursuit.Pay, GameManager.TotalCoins);
+        Assert.AreEqual(coins + PolicePursuit.Gameplay.DowntownPursuit.Pay + CareerPaid(before), GameManager.TotalCoins);
         Assert.Contains("downtown_pursuit_police", SaveData.Load(SaveData.DefaultPath).missionsWon);
         Assert.IsNull(GameObject.Find("Button From checkpoint"), "no checkpoint retry after a win");
     }
@@ -655,6 +657,7 @@ public class FlowTests
         Assert.AreEqual(GameState.MissionResult, game.State);
         Assert.IsNotNull(GameObject.Find("Button From checkpoint"), "a failed attempt past the yard can go on from there");
 
+        var before = SaveData.Load(SaveData.DefaultPath); // the career may pay for arrests and escapes too
         int coins = GameManager.TotalCoins;
         game.StartMission(m.Again(true));
         var again = world.Mission;
@@ -668,7 +671,7 @@ public class FlowTests
         world.Car.Place(PolicePursuit.Gameplay.DowntownPursuit.Hideout + Vector3.up * 0.6f, 0);
         for (float t = 0; t < 2 && game.State != GameState.MissionResult; t += Time.unscaledDeltaTime) yield return null;
         Assert.AreEqual(PolicePursuit.Gameplay.Mission.Outcome.Escaped, again.Result);
-        Assert.AreEqual(coins + PolicePursuit.Gameplay.DowntownPursuit.Pay, GameManager.TotalCoins);
+        Assert.AreEqual(coins + PolicePursuit.Gameplay.DowntownPursuit.Pay + CareerPaid(before), GameManager.TotalCoins);
         Assert.Contains("downtown_pursuit_prisoner", SaveData.Load(SaveData.DefaultPath).missionsWon);
     }
 
@@ -2790,6 +2793,78 @@ public class FlowTests
         GameObject.Find("Intro").GetComponent<UnityEngine.UI.Button>().onClick.Invoke(); // a tap
         for (float t = 0; t < 2 && ui.Intro != PolicePursuit.UI.GameUI.IntroPhase.Done; t += Time.unscaledDeltaTime) yield return null;
         Assert.AreEqual(PolicePursuit.UI.GameUI.IntroPhase.Done, ui.Intro, "a tap skips ahead");
+    }
+
+    // Coins the career paid since `before`: ranks and achievements reached during the test.
+    static int CareerPaid(SaveData before)
+    {
+        var now = SaveData.Load(SaveData.DefaultPath);
+        int paid = 0;
+        foreach (var a in Career.All)
+            if (now.achievements.Contains(a.Id) && !before.achievements.Contains(a.Id)) paid += a.Coins;
+        for (int r = before.rankPaid + 1; r <= now.rankPaid; r++) paid += Career.RankReward(r);
+        return paid;
+    }
+
+    // Career, profile and achievements: the menu opens them, they show the saved progress, and play in the city is
+    // counted, paid (rank and achievements, once) and announced.
+    [UnityTest]
+    public IEnumerator CareerProfileAndAchievementsFollowPlay()
+    {
+        yield return null;
+        var game = GameManager.Instance;
+        var start = new SaveData { tutorialDone = true, adConsent = -1, arrests = 3, distanceM = 12345, runs = 4, nearMisses = 7 };
+        start.missionsWon.Add("midnight_prison_break_police");
+        start.Save(SaveData.DefaultPath);
+        game.ToMenu();
+        var ui = Object.FindFirstObjectByType<PolicePursuit.UI.GameUI>();
+
+        GameObject.Find("Button CAREER").GetComponent<UnityEngine.UI.Button>().onClick.Invoke();
+        Assert.AreEqual("RANK 2   CADET", ui.RankText.text, "123 + 35 + 150 + 200 = 508 XP");
+        StringAssert.Contains("508 / 1,500 XP", ui.XpText.text);
+        StringAssert.Contains("NEXT: PATROL OFFICER, 300 COINS", ui.XpText.text);
+        StringAssert.Contains("POLICE  WON", ui.CareerMissions[0].text);
+        StringAssert.Contains("PRISONER  -", ui.CareerMissions[0].text);
+        StringAssert.Contains("POLICE  -", ui.CareerMissions[1].text, "mission 2 is open after mission 1's win");
+        game.ToMenu();
+        Assert.IsNull(GameObject.Find("Career"), "screens close when the game changes screen");
+
+        GameObject.Find("Button PROFILE").GetComponent<UnityEngine.UI.Button>().onClick.Invoke();
+        Assert.AreEqual("GUEST", ui.ProfileName.text);
+        StringAssert.Contains("Distance 12.3 km", ui.ProfileColumns[0].text);
+        StringAssert.Contains("Runs 4", ui.ProfileColumns[0].text);
+        StringAssert.Contains("Arrests 3", ui.ProfileColumns[1].text);
+        StringAssert.Contains("Cars 1 of " + CarList.All.Length, ui.ProfileColumns[2].text);
+        GameObject.Find("Button Achievements").GetComponent<UnityEngine.UI.Button>().onClick.Invoke();
+        Assert.AreEqual(12, ui.AchievementStates.Count);
+        Assert.AreEqual("1 / 1", ui.AchievementStates[0].text, "First arrest: reached, not paid until the game pays it");
+        Assert.AreEqual("10 / 10", ui.AchievementStates[2].text, "Road Warrior: 12.3 km shown capped at the goal");
+        Assert.AreEqual("12 / 100", ui.AchievementStates[3].text, "Long Haul: whole km only");
+
+        // Losing the police in the city counts an escape, then pays what is due: Cadet, First Arrest, Road Warrior,
+        // Clean Getaway.
+        game.StartFreeRoam();
+        yield return null;
+        game.World.ShakeOff();
+        var save = SaveData.Load(SaveData.DefaultPath);
+        Assert.AreEqual(1, save.escapes);
+        Assert.AreEqual(1, save.rankPaid);
+        CollectionAssert.AreEquivalent(new[] { "first_arrest", "road_warrior", "clean_getaway" }, save.achievements);
+        Assert.AreEqual(200 + 100 + 200 + 100, save.coins);
+        Assert.IsTrue(ui.ToastText.gameObject.activeInHierarchy, "announced");
+        StringAssert.StartsWith("RANK UP: CADET", ui.ToastText.text);
+        game.World.ShakeOff();
+        Assert.AreEqual(600, SaveData.Load(SaveData.DefaultPath).coins, "nothing is paid twice");
+
+        // Time in the city is saved when you leave it (here: pause).
+        yield return new WaitForSeconds(0.5f);
+        game.Pause();
+        Assert.Greater(SaveData.Load(SaveData.DefaultPath).cityTimeS, 0.3);
+        game.ToMenu();
+        GameObject.Find("Button CAREER").GetComponent<UnityEngine.UI.Button>().onClick.Invoke();
+        StringAssert.Contains("608 / 1,500 XP", ui.XpText.text, "+50 for each of the two escapes");
+        StringAssert.Contains("ROBBER  -", ui.CareerMissions[1].text, "each mission names its own sides");
+        game.ToMenu();
     }
 
     // GUI G5: the tabbed settings save at once and change the game: driving view, look sensitivity, reduced motion.

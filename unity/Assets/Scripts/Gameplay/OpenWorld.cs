@@ -38,6 +38,9 @@ namespace PolicePursuit.Gameplay
 
         public Mission Mission { get; private set; }
         public event System.Action<Mission> MissionEnded;
+        // Lifetime totals for the profile and career (GameManager saves them).
+        public enum Tally { Arrest, Escape, Busted }
+        public event System.Action<Tally> Counted;
         public FleeDriver Fleer { get; private set; }
         public VehicleController FleerCar { get; private set; }
         // Laid by a mission across the road ahead of the getaway car (Mission 2); only the car it is meant for punctures.
@@ -616,6 +619,7 @@ namespace PolicePursuit.Gameplay
                 Dog.Release(new Vector3(car.position.x, 0.1f, car.position.z) - car.right * 2, Walker.transform, Melee, Footprints);
             if (!Dog.Holding) return false;
             Busts++;
+            Counted?.Invoke(Tally.Busted);
             if (Mission != null) { States.Go(PlayerState.Captured); Mission.End(Mission.Outcome.Busted); }
             else ResetCar();
             return true;
@@ -713,6 +717,7 @@ namespace PolicePursuit.Gameplay
         {
             ChaseTime = loseTime = 0;
             Shakeoffs++;
+            Counted?.Invoke(Tally.Escape);
         }
 
         // Runs after the UI and tests have set ArrestHeld for this frame.
@@ -729,6 +734,7 @@ namespace PolicePursuit.Gameplay
             {
                 Suspect.Deliver();
                 Deliveries++;
+                Counted?.Invoke(Tally.Arrest);
                 if (Mission != null) Mission.End(Mission.Outcome.Captured);
                 else ResetCar();
             }
@@ -765,6 +771,7 @@ namespace PolicePursuit.Gameplay
             bustTime = held ? bustTime + Time.deltaTime : 0;
             if (bustTime < BustTime) return;
             Busts++;
+            Counted?.Invoke(Tally.Busted);
             if (Mission != null) { States.Go(PlayerState.Captured); Mission.End(Mission.Outcome.Busted); }
             else ResetCar();
         }

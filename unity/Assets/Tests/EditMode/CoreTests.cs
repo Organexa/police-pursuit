@@ -711,6 +711,104 @@ public class CoreTests
         Assert.AreEqual("TYRES BLOWN   HELICOPTER   LOSING THEM 40%", PolicePursuit.UI.GameUI.NotesFor(false, true, "HELICOPTER", 0.4f));
     }
 
+    // Career XP comes from the saved totals; ranks follow the ladder and pay 100 x rank number once.
+    [Test]
+    public void CareerXpRanksAndRewards()
+    {
+        var s = new SaveData { distanceM = 12345, nearMisses = 7, arrests = 3, escapes = 2 };
+        s.missionsWon.Add("midnight_prison_break_police");
+        s.missionsWon.Add("not_a_mission_police"); // only real missions count
+        Assert.AreEqual(123 + 35 + 150 + 100 + 200, Career.Xp(s));
+        Assert.AreEqual(10, Career.Ranks.Length);
+        Assert.AreEqual(Career.Ranks.Length, Career.RankXp.Length);
+        Assert.AreEqual(0, Career.RankOf(0));
+        Assert.AreEqual(0, Career.RankOf(499));
+        Assert.AreEqual(1, Career.RankOf(500));
+        Assert.AreEqual(9, Career.RankOf(30000));
+        Assert.AreEqual(9, Career.RankOf(long.MaxValue / 2), "Chief is the top");
+        Assert.AreEqual(0, Career.RankReward(0));
+        Assert.AreEqual(200, Career.RankReward(1));
+        Assert.AreEqual(1000, Career.RankReward(9));
+        Assert.AreEqual(4, Career.MissionSides);
+    }
+
+    [Test]
+    public void AwardPaysRanksAndAchievementsOnce()
+    {
+        var s = new SaveData { arrests = 1, distanceM = 55000 }; // 550 + 50 = 600 XP: Cadet
+        var news = Career.Award(s);
+        Assert.AreEqual(1, s.rankPaid);
+        CollectionAssert.AreEquivalent(new[] { "first_arrest", "road_warrior" }, s.achievements);
+        Assert.AreEqual(200 + 100 + 200, s.coins);
+        Assert.AreEqual(3, news.Count);
+        StringAssert.StartsWith("RANK UP: CADET", news[0]);
+        Assert.IsEmpty(Career.Award(s), "nothing is paid twice");
+        Assert.AreEqual(500, s.coins);
+
+        s.distanceM = 1500 * 100; // straight to Patrol Officer... and on: each rank on the way is paid
+        s.arrests = 0;
+        Career.Award(s);
+        Assert.AreEqual(Career.RankOf(Career.Xp(s)), s.rankPaid);
+        Assert.Greater(s.coins, 500);
+    }
+
+    [Test]
+    public void AchievementsAreDistinctAndMeasureRealProgress()
+    {
+        Assert.AreEqual(12, Career.All.Length);
+        var ids = new System.Collections.Generic.HashSet<string>();
+        foreach (var a in Career.All)
+        {
+            Assert.IsTrue(ids.Add(a.Id), a.Id);
+            Assert.Greater(a.Coins, 0, a.Id);
+            if (a.Id != "collector") // the starter car is owned from the start (checked below)
+                Assert.AreEqual(0f, Career.Progress(a, new SaveData()), a.Id + " starts at zero");
+        }
+        var s = new SaveData();
+        var tuned = System.Array.Find(Career.All, a => a.Id == "fully_tuned");
+        s.upgrades.Add(new CarUpgrades { car = "starter", engine = 3, handling = 3, armor = 2 });
+        Assert.IsFalse(Career.Done(tuned, s));
+        s.upgrades[0].armor = 3;
+        Assert.IsTrue(Career.Done(tuned, s));
+        var both = System.Array.Find(Career.All, a => a.Id == "both_sides");
+        s.missionsWon.Add("downtown_pursuit_police");
+        Assert.IsFalse(Career.Done(both, s));
+        s.missionsWon.Add("downtown_pursuit_prisoner");
+        Assert.IsTrue(Career.Done(both, s));
+        var collector = System.Array.Find(Career.All, a => a.Id == "collector");
+        Assert.AreEqual(1f / CarList.All.Length, Career.Progress(collector, s), 1e-5f, "the starter car is owned from the start");
+    }
+
+    [Test]
+    public void MergeKeepsTheLargerTotalsAndEveryAchievement()
+    {
+        var mine = new SaveData { runs = 5, distanceM = 100, arrests = 2, cityTimeS = 50, rankPaid = 1 };
+        mine.achievements.Add("first_arrest");
+        var cloud = new SaveData { runs = 3, distanceM = 900, escapes = 4, busted = 1, nearMisses = 8, cityTimeS = 20, rankPaid = 2 };
+        cloud.achievements.Add("clean_getaway");
+        mine.Merge(cloud);
+        Assert.AreEqual(5, mine.runs);
+        Assert.AreEqual(900, mine.distanceM);
+        Assert.AreEqual(2, mine.arrests);
+        Assert.AreEqual(4, mine.escapes);
+        Assert.AreEqual(1, mine.busted);
+        Assert.AreEqual(8, mine.nearMisses);
+        Assert.AreEqual(50, mine.cityTimeS);
+        Assert.AreEqual(2, mine.rankPaid, "a rank paid on either phone is not paid again");
+        CollectionAssert.AreEquivalent(new[] { "first_arrest", "clean_getaway" }, mine.achievements);
+    }
+
+    [Test]
+    public void SessionReadsTheGoogleName()
+    {
+        const string reply = "{\"access_token\":\"a\",\"refresh_token\":\"r\",\"expires_in\":3600," +
+            "\"user\":{\"id\":\"u1\",\"user_metadata\":{\"full_name\":\" Pat Lee \",\"name\":\"Pat\"}}}";
+        var session = AuthSession.Parse(reply, 1000);
+        Assert.AreEqual("Pat Lee", session.user.DisplayName);
+        var old = AuthSession.Parse("{\"access_token\":\"a\",\"refresh_token\":\"r\",\"user\":{\"id\":\"u1\"}}", 1000);
+        Assert.AreEqual("", old.user.DisplayName, "sessions saved before names were kept have none");
+    }
+
     // Measured on the emulator: start-up frames of a second or more skipped the splash and logo.
     [Test]
     public void IntroStepIsCappedSoASlowFrameCannotSkipAScreen()

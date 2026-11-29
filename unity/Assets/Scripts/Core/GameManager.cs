@@ -81,11 +81,16 @@ namespace PolicePursuit.Core
             Shop.Changed += () =>
             {
                 Cloud.MarkDirty();
+                PayEarned(); // a bought car can complete Collector
                 ui.RefreshSaved();
             };
             Shop.Init();
             Child<Push>("Push").Init(Cloud);
-            Cloud.Merged += ui.RefreshSaved;
+            Cloud.Merged += () =>
+            {
+                PayEarned(); // the other phone's progress can reach a rank or an achievement
+                ui.RefreshSaved();
+            };
 
             Traffic.NearMiss += OnNearMiss;
             coins.Collected += OnCoin;
@@ -114,6 +119,19 @@ namespace PolicePursuit.Core
         public void EndIntro()
         {
             if (State != GameState.Pause && State != GameState.MissionResult) SetFrozen(false);
+            PayEarned(); // progress made before ranks and achievements existed is paid at the first start
+        }
+
+        // Pays ranks and achievements already reached but not paid yet (Core/Career.cs); saves only when something is paid.
+        public void PayEarned()
+        {
+            var save = SaveData.Load(SaveData.DefaultPath);
+            var news = Career.Award(save);
+            if (news.Count == 0) return;
+            save.Save(SaveData.DefaultPath);
+            Cloud.MarkDirty();
+            ui.Announce(news);
+            ui.RefreshSaved();
         }
 
         public void OnUpdate(UpdateLevel level, string message)
@@ -140,6 +158,7 @@ namespace PolicePursuit.Core
             }
             if (State == GameState.FreeRoam)
             {
+                cityTime += Time.deltaTime;
                 if (KeyInput.BackPressed()) Pause();
                 return;
             }
@@ -236,6 +255,7 @@ namespace PolicePursuit.Core
             if (World != null) return;
             World = Child<OpenWorld>("OpenWorld");
             World.MissionEnded += EndMission;
+            World.Counted += Count;
             World.gameObject.SetActive(State == GameState.FreeRoam);
         }
 
@@ -267,6 +287,7 @@ namespace PolicePursuit.Core
                 save.coins += LastReward;
                 string id = m.Id + "_" + m.Side.ToString().ToLowerInvariant();
                 if (!save.missionsWon.Contains(id)) save.missionsWon.Add(id);
+                Award(save);
                 save.Save(SaveData.DefaultPath);
                 Cloud.MarkDirty();
             }
@@ -413,7 +434,14 @@ namespace PolicePursuit.Core
         {
             var save = SaveData.Load(SaveData.DefaultPath);
             save.coins += Stats.Coins;
-            if (TutorialStep == 0) save.bestScore = Math.Max(save.bestScore, Stats.Score);
+            if (TutorialStep == 0)
+            {
+                save.bestScore = Math.Max(save.bestScore, Stats.Score);
+                save.runs++;
+                save.distanceM += Stats.DistanceM;
+                save.nearMisses += Stats.NearMisses;
+                Award(save);
+            }
             save.Save(SaveData.DefaultPath);
             if (TutorialStep == 0) QueueScore(save.selectedCar);
             Cloud.MarkDirty();
@@ -489,8 +517,43 @@ namespace PolicePursuit.Core
 
         void SetState(GameState s)
         {
+            if (State == GameState.FreeRoam && s != GameState.FreeRoam) SaveCityTime();
             State = s;
             ui.Show(s);
+        }
+
+        // City time is kept in memory while you play and saved when you leave the city, pause or the app goes away.
+        float cityTime;
+
+        void SaveCityTime()
+        {
+            if (cityTime <= 0) return;
+            float t = cityTime;
+            cityTime = 0;
+            Record(save => save.cityTimeS += t);
+        }
+
+        void Count(OpenWorld.Tally tally) => Record(save =>
+        {
+            if (tally == OpenWorld.Tally.Arrest) save.arrests++;
+            else if (tally == OpenWorld.Tally.Escape) save.escapes++;
+            else save.busted++;
+        });
+
+        // Adds to the lifetime totals, pays any rank or achievement now reached (Core/Career.cs), saves, and announces it.
+        void Record(Action<SaveData> change)
+        {
+            var save = SaveData.Load(SaveData.DefaultPath);
+            change(save);
+            Award(save);
+            save.Save(SaveData.DefaultPath);
+            Cloud.MarkDirty();
+        }
+
+        void Award(SaveData save)
+        {
+            var news = Career.Award(save);
+            if (news.Count > 0) ui.Announce(news);
         }
 
         static void SetFrozen(bool frozen)
