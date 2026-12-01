@@ -366,6 +366,60 @@ public class FlowTests
     }
 
     [UnityTest]
+    public IEnumerator OnFootPlayerIsAnAnimatedCharacter()
+    {
+        yield return null;
+        var game = GameManager.Instance;
+        game.ToMenu();
+        game.StartFreeRoam();
+        var world = game.World;
+        yield return new WaitForSeconds(1);
+        var look = world.Walker.Look;
+        Assert.IsNotNull(look, "the SWAT character is in the build");
+        Assert.AreEqual(PolicePursuit.Gameplay.OpenWorld.PoliceCharacter, look.name, "free roam: you make the arrests");
+        foreach (var clip in new[] { "Idle", "Walk", "Run", "Punch_Right", "Punch_Left", "Kick_Right", "Roll", "Death", "Interact", "Idle_Gun_Shoot" })
+            Assert.IsTrue(look.Has(clip), clip);
+        var parts = look.GetComponentsInChildren<Renderer>(); // a modular character: head, body, legs, hat...
+        var bounds = parts[0].bounds;
+        foreach (var r in parts) bounds.Encapsulate(r.bounds);
+        Assert.AreEqual(PolicePursuit.Gameplay.Walker.Height, bounds.size.y, 0.25f, "scaled to the walker's height");
+        Assert.AreEqual(world.Walker.transform.position.y, bounds.min.y, 0.15f, "feet on the ground");
+
+        Assert.IsTrue(world.ExitCar());
+        world.Police.Target = null;
+        world.Walker.Place(PolicePursuit.Gameplay.OpenWorld.Spawn + Vector3.forward * 20, 0);
+        for (int i = 0; i < 5; i++) yield return null;
+        Assert.AreEqual("Idle", look.Playing, "standing still");
+        foreach (var r in world.Walker.GetComponentsInChildren<Renderer>())
+            Assert.IsTrue(r.transform.IsChildOf(look.transform), r.name + ": no capsule, nose or fist box outside the character");
+
+        for (float t = 0; t < 1; t += Time.deltaTime) { world.Walker.Move = Vector2.up; yield return null; }
+        Assert.AreEqual("Run", look.Playing, "full stick runs");
+        world.Walker.Move = Vector2.zero;
+        for (int i = 0; i < 5; i++) yield return null;
+
+        Assert.IsTrue(world.Melee.LightAttack());
+        yield return null;
+        Assert.AreEqual("Punch_Right", look.Playing);
+        while (world.Melee.Busy) yield return null;
+        yield return null;
+        Assert.IsTrue(world.Melee.HeavyAttack());
+        yield return null;
+        Assert.AreEqual("Kick_Right", look.Playing);
+        while (world.Melee.Busy) yield return null;
+        for (float t = 0; t < 1; t += Time.deltaTime) yield return null; // dodge cooldown and stamina
+        Assert.IsTrue(world.Melee.Dodge(Vector3.right));
+        yield return null;
+        Assert.AreEqual("Roll", look.Playing);
+
+        // The escape side is the punk.
+        game.StartMission(PolicePursuit.Gameplay.Mission.Role.Prisoner);
+        yield return null;
+        Assert.AreEqual(PolicePursuit.Gameplay.OpenWorld.RunnerCharacter, world.Walker.Look.name);
+        game.ToMenu();
+    }
+
+    [UnityTest]
     public IEnumerator OpenWorldMeleeComboBlockAndDodge()
     {
         yield return null;

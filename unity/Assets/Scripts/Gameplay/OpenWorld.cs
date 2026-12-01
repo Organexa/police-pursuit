@@ -364,6 +364,7 @@ namespace PolicePursuit.Gameplay
             bool police = PlayerIsPolice;
             SirenOn = false;
             if (police) Car.AddLightBar(); // stays fitted afterwards, dark unless the siren is on
+            Walker.Dress(police || mission == null ? PoliceCharacter : RunnerCharacter); // free roam: you make the arrests
             Police.gameObject.SetActive(!police);
             Fleer.Punctured = false;
             Fleer.gameObject.SetActive(false);
@@ -838,6 +839,31 @@ namespace PolicePursuit.Gameplay
             return goal;
         }
 
+        // Milestone 5: the on-foot player is an animated character; its clip follows what the player is doing.
+        public const string PoliceCharacter = "Swat", RunnerCharacter = "Punk";
+        int shownStrikes, shownDodges;
+
+        public string WalkerClip()
+        {
+            var s = States.State;
+            if (s == PlayerState.Incapacitated || s == PlayerState.Captured) return "Death";
+            if (Melee.Dodging) return "Roll";
+            if (Melee.Striking) return Melee.HeavyStrike ? "Kick_Right" : Melee.Combo % 2 == 1 ? "Punch_Right" : "Punch_Left";
+            if (Melee.Blocking) return "Idle_Sword"; // a guard stance
+            if (cuffTime > 0) return "Interact";
+            if (Gun.Reloading || Time.time - lastShotAt < ShootingFor) return Walker.Speed > 0.5f ? "Run_Shoot" : "Idle_Gun_Shoot";
+            return Walker.Speed < 0.3f ? "Idle" : Walker.Speed < 3.5f ? "Walk" : "Run";
+        }
+
+        void AnimateWalker()
+        {
+            if (Walker.Look == null) return;
+            bool again = Melee.Strikes != shownStrikes || Melee.Dodges != shownDodges; // each strike and roll from the start
+            shownStrikes = Melee.Strikes;
+            shownDodges = Melee.Dodges;
+            Walker.Look.Play(WalkerClip(), again);
+        }
+
         // Puts the camera straight behind the player, e.g. after a teleport (the autotest's screenshots).
         public void SnapCamera() => Snap();
 
@@ -877,6 +903,7 @@ namespace PolicePursuit.Gameplay
                 if (walkerWasWet && !wet && !Sky.Raining) Footprints.Soak(Walker.transform.position);
                 walkerWasWet = wet;
                 Walker.Tick(LookYaw, Time.deltaTime);
+                AnimateWalker();
             }
             var goal = CamGoal(out var look);
             float k = 1 - Mathf.Exp(-6 * Time.deltaTime); // frame-rate independent smoothing

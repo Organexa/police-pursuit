@@ -24,6 +24,12 @@ namespace PolicePursuit.Gameplay
         public bool Blocking { get; private set; }
         public int Combo { get; private set; } // 1..3 within a light chain
         public int ComboShown => Busy || sinceStrike < ComboGap + Light.Recovery ? Combo : 0; // the chain while it can still go on
+        // For an animated character (CharacterModel): which move is under way, and a count that goes up with each one.
+        public bool Striking => phase != Phase.None;
+        public bool HeavyStrike => Striking && current.Windup == Heavy.Windup;
+        public int Strikes { get; private set; }
+        public int Dodges { get; private set; }
+        public bool FistShown { get; set; } = true; // the glowing box marking a hit; off when a character model shows it
 
         enum Phase { None, Windup, Active, Recovery }
         Phase phase;
@@ -57,6 +63,7 @@ namespace PolicePursuit.Gameplay
             FaceNearest();
             struck.Clear();
             phase = Phase.Windup;
+            Strikes++;
             phaseLeft = s.Windup;
             return true;
         }
@@ -73,6 +80,7 @@ namespace PolicePursuit.Gameplay
             Spend(DodgeCost);
             dodgeDir = Vector3.ProjectOnPlane(direction.sqrMagnitude > 0.01f ? direction : -transform.forward, Vector3.up).normalized;
             dodgeLeft = DodgeTime;
+            Dodges++;
             dodgeCooldown = DodgeCooldown;
             Blocking = false;
             own.DamageScale = 0; // untouchable while dodging
@@ -131,7 +139,7 @@ namespace PolicePursuit.Gameplay
             if ((phaseLeft -= dt) > 0) return;
             phase = phase == Phase.Windup ? Phase.Active : phase == Phase.Active ? Phase.Recovery : Phase.None;
             phaseLeft = phase == Phase.Active ? current.Active : current.Recovery;
-            fist.SetActive(phase == Phase.Active);
+            fist.SetActive(FistShown && phase == Phase.Active);
             if (phase == Phase.Recovery) sinceStrike = 0;
         }
 

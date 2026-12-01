@@ -1,6 +1,6 @@
 # ASSET MANIFEST — Police Pursuit
 
-_Last updated: 2026-11-29_
+_Last updated: 2026-12-01_
 
 > The GUI master prompt (section 14) asks for a list of every asset with its source, how it was made, its size, licence and use.
 > Assets made by Unity on load (gitignored, never committed) are listed at the end.
@@ -11,6 +11,7 @@ _Last updated: 2026-11-29_
 | `unity/Assets/Resources/Fonts/Rajdhani-SemiBold.ttf` | Google Fonts repository (`ofl/rajdhani/Rajdhani-SemiBold.ttf`), SHA-256 `94bbd25a…f235da` | 390 KB | SIL Open Font License 1.1 (`Rajdhani-OFL.txt`) | All other UI text |
 | Brushed-metal and fade sprites | Made in code (`UI/Style.cs`) | 8×64 px, 64×1 px | Our own | Buttons, dashboard, menu shade |
 | Garage showroom (floor, wall, turntable, light bars, lights) | Made in code from primitives (`UI/Showroom.cs`) | RenderTexture 1280×640 (640×320 on Low) | Our own | 3D garage |
+| `Resources/Characters/Swat.fbx`, `Punk.fbx` | Quaternius "Ultimate Modular Men" (Feb 2022), "Individual Characters/FBX" from the author's Google Drive (linked from quaternius.com); 24 clips each (idle, walk, run, punch, kick, roll, death, shoot...) | 7.8 MB, 7.7 MB | CC0 1.0 (public domain; the pack's `License.txt`) | The on-foot player: Swat for police and free roam, Punk for the escape side |
 | `Resources/ParkedPoliceCar/*`, `Resources/Props/*` | Local ComfyUI (SDXL Turbo image → BiRefNet → TripoSR), `tools/game_mesh.py` | ~8k triangles each | Our own (models: TripoSR MIT, BiRefNet MIT) | Parked police cars, street props |
 
 ## Made on load, not committed

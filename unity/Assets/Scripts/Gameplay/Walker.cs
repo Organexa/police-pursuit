@@ -2,8 +2,8 @@ using UnityEngine;
 
 namespace PolicePursuit.Gameplay
 {
-    // The player on foot: walk, run, sprint and jump, moving relative to the camera.
-    // shortcut: capsule figure with no animation; swap in a rigged character and an Animator when a pack is chosen.
+    // The player on foot: walk, run, sprint and jump, moving relative to the camera. Shown as an animated character
+    // (CharacterModel) when the model is in the build, else as a capsule.
     public class Walker : MonoBehaviour
     {
         public const float WalkSpeed = 2.5f, RunSpeed = 4.5f, SprintSpeed = 7f, JumpSpeed = 6f, Gravity = 20f;
@@ -15,21 +15,37 @@ namespace PolicePursuit.Gameplay
         public float SpeedScale { get; set; } = 1; // wading halves it
         public float Speed { get; private set; } // horizontal m/s
         public CharacterController Body { get; private set; }
+        public CharacterModel Look { get; private set; }
+        GameObject capsule, nose;
         float fall;
 
         public static Walker Create(Transform parent)
         {
             var go = new GameObject("Walker");
             go.transform.SetParent(parent, false);
-            Shapes.Box(go.transform, new Vector3(0, Height / 2, 0), new Vector3(Radius * 2, Height / 2, Radius * 2),
+            var capsule = Shapes.Box(go.transform, new Vector3(0, Height / 2, 0), new Vector3(Radius * 2, Height / 2, Radius * 2),
                 Shapes.Cyan, PrimitiveType.Capsule);
-            Shapes.Box(go.transform, new Vector3(0, 1.55f, 0.3f), new Vector3(0.3f, 0.12f, 0.12f), Color.white); // shows facing
+            var nose = Shapes.Box(go.transform, new Vector3(0, 1.55f, 0.3f), new Vector3(0.3f, 0.12f, 0.12f), Color.white); // shows facing
             var w = go.AddComponent<Walker>();
+            w.capsule = capsule;
+            w.nose = nose;
             w.Body = go.AddComponent<CharacterController>();
             w.Body.height = Height;
             w.Body.radius = Radius;
             w.Body.center = new Vector3(0, Height / 2, 0);
             return w;
+        }
+
+        // Shows `character` (Resources/Characters) in place of the capsule; keeps the capsule if it is not in the build.
+        public void Dress(string character)
+        {
+            if (Look != null && Look.name == character) return;
+            if (Look != null) Destroy(Look.gameObject);
+            Look = CharacterModel.Load(transform, character, Height);
+            capsule.SetActive(Look == null);
+            nose.SetActive(Look == null);
+            var melee = GetComponent<MeleeController>();
+            if (melee != null) melee.FistShown = Look == null;
         }
 
         public void Place(Vector3 feet, float yaw)
