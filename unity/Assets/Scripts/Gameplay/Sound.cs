@@ -70,6 +70,12 @@ namespace PolicePursuit.Gameplay
         public int Steps { get; private set; }
         public int Crashes { get; private set; }
         public int Radios { get; private set; } // radio blips before mission lines
+
+        // Ducking: every level is set in Update below, which is this game's mixer (a Unity AudioMixer is an asset that
+        // can only be made in the editor). While a dispatch line is on screen the music and the city ambience fade to
+        // Duck of their level, over about a quarter of a second, so the radio stands out; then they come back.
+        public const float Duck = 0.35f, DuckRate = 3; // level, and how much of the full level it moves per second
+        public float Ducking { get; private set; } = 1;
         float lastCondition = -1, stepDistance;
         string lastLine;
 
@@ -141,14 +147,17 @@ namespace PolicePursuit.Gameplay
                 sirenAt = world.SirenOn ? 0 : world.Police.gameObject.activeSelf ? world.PoliceDistance : float.MaxValue;
             siren.volume = 0.35f * SirenVolume(sirenAt);
             skid.volume = roamDriving && (world.Car.Sliding(0, out _) || world.Car.Sliding(1, out _)) ? 0.3f : 0;
-            ambience.volume = world != null ? 0.15f : 0;
+            var m = world?.Mission;
+            bool radioLine = m != null && !string.IsNullOrEmpty(m.Message) && m.Elapsed < m.MessageUntil;
+            Ducking = Mathf.MoveTowards(Ducking, radioLine ? Duck : 1, DuckRate * Time.unscaledDeltaTime);
+            ambience.volume = world != null ? 0.15f * Ducking : 0;
             float alarmAt = world != null && world.AlarmOn
                 ? Vector3.Distance(world.Player.position, world.transform.TransformPoint(OpenWorld.PrisonCentre)) : float.MaxValue;
             alarm.volume = 0.3f * Mathf.Clamp01(1 - alarmAt / AlarmRange);
             Roam(world);
             int wanted = world != null ? world.Wanted : game.Wanted;
             for (int i = 0; i < music.Length; i++)
-                music[i].volume = game.Settings.musicVolume * MusicGain(i, wanted, driving || world != null);
+                music[i].volume = game.Settings.musicVolume * MusicGain(i, wanted, driving || world != null) * Ducking;
         }
 
         // Open world: a crash sound whenever the car loses condition, footsteps while walking on the ground.

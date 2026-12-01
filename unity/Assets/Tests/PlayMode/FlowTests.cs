@@ -282,6 +282,33 @@ public class FlowTests
         Assert.AreEqual(0, alarm.volume);
     }
 
+    // The music and city ambience dip under a dispatch line and come back once it has gone.
+    [UnityTest]
+    public IEnumerator MusicDucksUnderDispatchLines()
+    {
+        yield return null;
+        var game = GameManager.Instance;
+        var before = game.Settings;
+        game.ToMenu();
+        game.ApplySettings(new SaveData { musicVolume = 1, soundVolume = 1 });
+        var bass = System.Array.Find(game.Sound.GetComponents<AudioSource>(), s => s.clip != null && s.clip.name == "music-bass");
+        game.StartFreeRoam();
+        for (float t = 0; t < 0.5f; t += Time.deltaTime) yield return null;
+        Assert.AreEqual(1, game.Sound.Ducking, "no line in free roam");
+        float full = bass.volume;
+        Assert.Greater(full, 0);
+
+        game.StartMission(PolicePursuit.Gameplay.Mission.Role.Police); // opens with a dispatch line
+        var m = game.World.Mission;
+        for (float t = 0; t < 1; t += Time.deltaTime) yield return null;
+        Assert.AreEqual(PolicePursuit.Gameplay.Sound.Duck, game.Sound.Ducking, 0.01f, "ducked under the line");
+        Assert.Less(bass.volume, full * 0.5f);
+        for (float t = 0; t < 10 && m.Elapsed < m.MessageUntil + 0.5f; t += Time.deltaTime) yield return null;
+        Assert.AreEqual(1, game.Sound.Ducking, 0.01f, "back up once the line has gone");
+        game.ToMenu();
+        game.ApplySettings(before);
+    }
+
     [UnityTest]
     public IEnumerator MusicFollowsItsOwnSlider()
     {
