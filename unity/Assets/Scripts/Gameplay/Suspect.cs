@@ -130,7 +130,8 @@ namespace PolicePursuit.Gameplay
         }
 
         // Milestone 5: what the character does follows the suspect's state. Hands up and handcuffs have no clip in the
-        // pack: a surrendered suspect waves (with the raised-hands bar), a cuffed one walks with the cuffs shown.
+        // pack: a surrendered suspect waves (with the raised-hands bar), a cuffed one walks with its hands posed behind
+        // its back in code (CharacterModel.HandsBehind).
         public string Clip()
         {
             if (Now == State.Down) return "Death";
@@ -148,6 +149,10 @@ namespace PolicePursuit.Gameplay
             shownStrikes = Melee.Strikes;
             shownDodges = Melee.Dodges;
             Look.Play(Clip(), again);
+            if (Now != State.Cuffed) return;
+            Look.HandsBehind();
+            cuffs.transform.position = Look.WristsAt; // the cuffs sit on the posed wrists
+            cuffs.transform.localScale = new Vector3(0.2f, 0.07f, 0.07f);
         }
 
         public void ResetSuspect()

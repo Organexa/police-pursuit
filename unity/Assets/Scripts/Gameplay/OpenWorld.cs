@@ -465,6 +465,7 @@ namespace PolicePursuit.Gameplay
                 Car.Handbrake = true; // parked
                 States.Go(PlayerState.ExitingVehicle);
                 States.Go(PlayerState.OnFoot);
+                exitedAt = Time.time;
                 Walker.gameObject.SetActive(true);
                 Walker.Place(feet, t.eulerAngles.y);
                 LookYaw = t.eulerAngles.y;
@@ -843,6 +844,10 @@ namespace PolicePursuit.Gameplay
         // Milestone 5: the on-foot player is an animated character; its clip follows what the player is doing.
         public const string PoliceCharacter = "Swat", RunnerCharacter = "Punk";
         int shownStrikes, shownDodges;
+        // Getting out: the officer pushes the door shut ("Interact") unless they move off at once.
+        // Getting in stays instant: the car models have no doors to open.
+        public const float ExitGesture = 0.6f;
+        float exitedAt = -10;
 
         public string WalkerClip()
         {
@@ -851,6 +856,7 @@ namespace PolicePursuit.Gameplay
             var fight = CharacterModel.FightClip(Melee);
             if (fight != null) return fight;
             if (cuffTime > 0) return "Interact";
+            if (Time.time - exitedAt < ExitGesture && Walker.Speed < 0.3f) return "Interact";
             if (Gun.Reloading || Time.time - lastShotAt < ShootingFor) return Walker.Speed > 0.5f ? "Run_Shoot" : "Idle_Gun_Shoot";
             return Walker.Speed < 0.3f ? "Idle" : Walker.Speed < 3.5f ? "Walk" : "Run";
         }

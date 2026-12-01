@@ -440,7 +440,9 @@ public class FlowTests
         Assert.IsTrue(world.ExitCar());
         world.Police.Target = null;
         world.Walker.Place(PolicePursuit.Gameplay.OpenWorld.Spawn + Vector3.forward * 20, 0);
-        for (int i = 0; i < 5; i++) yield return null;
+        yield return null;
+        Assert.AreEqual("Interact", look.Playing, "shuts the car door");
+        yield return new WaitForSeconds(PolicePursuit.Gameplay.OpenWorld.ExitGesture + 0.1f);
         Assert.AreEqual("Idle", look.Playing, "standing still");
         foreach (var r in world.Walker.GetComponentsInChildren<Renderer>())
             Assert.IsTrue(r.transform.IsChildOf(look.transform), r.name + ": no capsule, nose or fist box outside the character");
@@ -496,6 +498,9 @@ public class FlowTests
         Assert.IsTrue(suspect.Cuff(world.Walker.transform));
         yield return null;
         Assert.AreEqual("Idle", suspect.Look.Playing, "cuffed, standing");
+        yield return null;
+        Assert.Greater(suspect.Look.WristsBehind, 0.1f, "hands behind the back");
+        Assert.Less(suspect.Look.WristGap, 0.3f, "wrists together");
         world.ExitCar();
         world.Walker.Place(suspect.transform.position + Vector3.forward * 6, 0);
         for (int i = 0; i < 5; i++) yield return null;

@@ -76,6 +76,39 @@ namespace PolicePursuit.Gameplay
 
         public bool Has(string clip) => clips.ContainsKey(clip);
 
+        // Handcuffs: the pack has no cuffed clip, so after the clip has posed the arms (call from LateUpdate) the upper
+        // arms are turned to hang down and back and the forearms to meet behind the back.
+        Transform[] arms; // upper, lower, wrist; left then right
+        // Where the wrists ended up right after the last HandsBehind (the clip moves them again before the next frame's
+        // LateUpdate, so tests read these instead of the bones).
+        public float WristGap { get; private set; }
+        public float WristsBehind { get; private set; } // metres behind the body's centre line
+        public Vector3 WristsAt { get; private set; } // between the wrists, for the cuffs
+        public void HandsBehind()
+        {
+            arms ??= new[] { Bone("UpperArm.L"), Bone("LowerArm.L"), Bone("Wrist.L"), Bone("UpperArm.R"), Bone("LowerArm.R"), Bone("Wrist.R") };
+            if (System.Array.IndexOf(arms, null) >= 0) return; // another rig
+            var t = transform;
+            for (int i = 0; i < 6; i += 3)
+            {
+                var inward = Vector3.ProjectOnPlane(t.position - arms[i].position, t.up).normalized;
+                Aim(arms[i], arms[i + 1], -t.up - 0.45f * t.forward);
+                Aim(arms[i + 1], arms[i + 2], -0.35f * t.up - 0.6f * t.forward + 0.8f * inward);
+            }
+            WristGap = Vector3.Distance(arms[2].position, arms[5].position);
+            WristsAt = (arms[2].position + arms[5].position) / 2;
+            WristsBehind = -Vector3.Dot(WristsAt - t.position, t.forward);
+        }
+
+        static void Aim(Transform bone, Transform child, Vector3 dir) =>
+            bone.rotation = Quaternion.FromToRotation(child.position - bone.position, dir) * bone.rotation;
+
+        Transform Bone(string name)
+        {
+            foreach (var b in GetComponentsInChildren<Transform>()) if (b.name == name) return b;
+            return null;
+        }
+
         // The clip for a fighter's melee move under way (punches alternate hands in a combo), or null when none is.
         public static string FightClip(MeleeController m) =>
             m.Dodging ? "Roll"
