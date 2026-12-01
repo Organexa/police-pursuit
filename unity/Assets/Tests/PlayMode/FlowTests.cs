@@ -464,6 +464,36 @@ public class FlowTests
         game.ToMenu();
     }
 
+    // Milestone 5 step 3: pedestrians are the four CC0 townsfolk in turn, walking, standing at crossings and running
+    // when panicked.
+    [UnityTest]
+    public IEnumerator PedestriansAreAnimatedCharacters()
+    {
+        yield return null;
+        var game = GameManager.Instance;
+        game.ToMenu();
+        game.StartFreeRoam();
+        var world = game.World;
+        world.Police.Target = null;
+        yield return new WaitForSeconds(0.5f);
+        var people = world.People.People;
+        Assert.Greater(people.Count, 0);
+        for (int i = 0; i < people.Count; i++)
+        {
+            Assert.IsNotNull(people[i].Look, "pedestrian " + i);
+            Assert.AreEqual(PolicePursuit.Gameplay.Pedestrians.Characters[i % PolicePursuit.Gameplay.Pedestrians.Characters.Length],
+                people[i].Look.name);
+            Assert.IsFalse(people[i].GetComponentInChildren<CapsuleCollider>() == null, "still a trigger for cars");
+        }
+        var walker = people.Find(p => !p.WaitingToCross && !p.Crossing && !p.Panicking);
+        Assert.IsNotNull(walker);
+        Assert.AreEqual("Walk", walker.Look.Playing);
+        walker.Panic();
+        yield return null;
+        Assert.AreEqual("Run", walker.Look.Playing, "panicked");
+        game.ToMenu();
+    }
+
     [UnityTest]
     public IEnumerator OpenWorldMeleeComboBlockAndDodge()
     {

@@ -8,7 +8,7 @@ namespace PolicePursuit.Gameplay
     // They run when shots are fired nearby, when the police car is close, or when a car speeds past.
     // At a corner some wait for the road ahead to get a fresh red, then cross on the crossing beside the crossroads;
     // while crossing they are visible to the civilian cars' eyes (Default layer), so turning cars stop for them.
-    // shortcut: capsule figures, no animation.
+    // Shown as animated characters (milestone 5) when the models are in the build, else as coloured capsules.
     public class Pedestrian : MonoBehaviour
     {
         public const float Pavement = 2; // metres between the kerb and the building
@@ -37,6 +37,8 @@ namespace PolicePursuit.Gameplay
         int dir;
         float panicUntil, diveUntil, hurryUntil;
         Transform figure;
+        public CharacterModel Look { get; private set; }
+        public const float Height = 1.75f;
 
         // Walking line: the pavement centre, half a pavement out from the building face.
         public static float WalkHalf => (OpenWorld.Pitch - OpenWorld.Road) / 2 + Pavement / 2;
@@ -55,13 +57,15 @@ namespace PolicePursuit.Gameplay
             return centre + p;
         }
 
-        public static Pedestrian Create(Transform parent, Vector3 block, float along, int dir, Color colour)
+        public static Pedestrian Create(Transform parent, Vector3 block, float along, int dir, Color colour, string character = null)
         {
             var go = new GameObject("Pedestrian") { layer = 2 }; // Ignore Raycast: shots, sight lines and traffic eyes pass
             go.transform.SetParent(parent, false);
             var p = go.AddComponent<Pedestrian>();
             p.figure = Shapes.Box(go.transform, new Vector3(0, 0.85f, 0), new Vector3(0.5f, 0.8f, 0.5f), colour, PrimitiveType.Capsule).transform;
             p.figure.gameObject.layer = 2;
+            if (character != null) p.Look = CharacterModel.Load(go.transform, character, Height);
+            if (p.Look != null) p.figure.GetComponent<Renderer>().enabled = false; // the capsule still crouches for the dive
             var c = go.AddComponent<CapsuleCollider>();
             c.isTrigger = true;
             c.height = 1.6f;
@@ -78,6 +82,21 @@ namespace PolicePursuit.Gameplay
         }
 
         public void Panic() => panicUntil = Time.time + PanicFor;
+
+        public string Clip() =>
+            Diving ? "Roll"
+            : WaitingToCross ? "Idle"
+            : Panicking ? "Run"
+            : "Walk"; // hurrying is a quicker walk
+
+        bool wasDiving;
+
+        void LateUpdate()
+        {
+            if (Look == null) return;
+            Look.Play(Clip(), Diving && !wasDiving); // each dive from the start
+            wasDiving = Diving;
+        }
         // A horn: walk faster for a few seconds. It never makes anyone step out against the lights.
         public void Hurry() => hurryUntil = Time.time + HurryFor;
 
@@ -199,6 +218,8 @@ namespace PolicePursuit.Gameplay
         float nextCheck;
 
         static readonly Color[] Clothes = { Shapes.Hex(0xC9B79C), Shapes.Hex(0x5B6C8F), Shapes.Hex(0x8F5B5B), Shapes.Hex(0x6F8F5B) };
+        // Quaternius "Ultimate Modular Men" (CC0), in turn; the capsule colours stay as the fallback.
+        public static readonly string[] Characters = { "Casual_Hoodie", "Casual_2", "Suit", "Worker" };
 
         public void Init(int count)
         {
@@ -208,7 +229,8 @@ namespace PolicePursuit.Gameplay
                 int bx = i % OpenWorld.Blocks, bz = (i / OpenWorld.Blocks) % OpenWorld.Blocks;
                 var block = new Vector3((bx - OpenWorld.Blocks / 2f + 0.5f) * OpenWorld.Pitch, 0, (bz - OpenWorld.Blocks / 2f + 0.5f) * OpenWorld.Pitch);
                 float along = (float)random.NextDouble() * Pedestrian.WalkHalf * 8;
-                People.Add(Pedestrian.Create(transform, block, along, random.Next(2) == 0 ? 1 : -1, Clothes[i % Clothes.Length]));
+                People.Add(Pedestrian.Create(transform, block, along, random.Next(2) == 0 ? 1 : -1, Clothes[i % Clothes.Length],
+                    Characters[i % Characters.Length]));
             }
             WeaponController.AnyShot += OnShot;
         }
