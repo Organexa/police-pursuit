@@ -16,6 +16,8 @@ namespace PolicePursuit.Gameplay
         public bool CanBeCuffed => Now == State.Surrendered || Now == State.Down;
         public Transform Escort { get; set; } // who a cuffed suspect follows
         public Color Colour { get; set; } = Shapes.Hex(0xFF8A00); // orange suspect; the prisoner mission's guard is blue
+        public string Character { get; set; } = OpenWorld.RunnerCharacter; // the guard is the SWAT character
+        public CharacterModel Look { get; private set; } // null when the model is not in the build: the capsule shows
         public void SetPost(Vector3 feet) => post = feet;
         GameObject hands, cuffs;
         Collider hitbox;
@@ -26,7 +28,8 @@ namespace PolicePursuit.Gameplay
         public MeleeController TargetMelee { get; set; } // to see the player's strikes coming
         public const float CloseRange = 2.2f, RangedFrom = 4, BlockChance = 0.35f, StrikeEvery = 1.4f;
         bool playerWasBusy, guarding;
-        float strikeWait;
+        float strikeWait, lastShot = -10, lastMoved = -10;
+        int shownStrikes, shownDodges;
         Renderer look;
         Vector3 post;
 
@@ -110,9 +113,41 @@ namespace PolicePursuit.Gameplay
         {
             Now = State.Down;
             hands.SetActive(false);
+            Shapes.Paint(look, Color.grey);
+            if (Look != null) return; // its Death clip lays it down
             transform.localRotation = Quaternion.Euler(0, transform.localEulerAngles.y, 90); // lies on its side
             transform.localPosition = post + Vector3.up * Walker.Radius;
-            Shapes.Paint(look, Color.grey);
+        }
+
+        // Shows `Character` (Resources/Characters) in place of the capsule, if it is in the build.
+        void Dress()
+        {
+            if (Look != null && Look.name == Character) return;
+            if (Look != null) Destroy(Look.gameObject);
+            Look = CharacterModel.Load(transform, Character, Walker.Height);
+            look.enabled = Look == null;
+            Melee.FistShown = Look == null;
+        }
+
+        // Milestone 5: what the character does follows the suspect's state. Hands up and handcuffs have no clip in the
+        // pack: a surrendered suspect waves (with the raised-hands bar), a cuffed one walks with the cuffs shown.
+        public string Clip()
+        {
+            if (Now == State.Down) return "Death";
+            if (Now == State.Surrendered) return "Wave";
+            if (Now == State.Cuffed) return Time.time - lastMoved < 0.2f ? "Walk" : "Idle";
+            var fight = CharacterModel.FightClip(Melee);
+            if (fight != null) return fight;
+            return Time.time - lastShot < 1 ? "Idle_Gun_Shoot" : "Idle_Gun";
+        }
+
+        void LateUpdate()
+        {
+            if (Look == null) return;
+            bool again = Melee.Strikes != shownStrikes || Melee.Dodges != shownDodges;
+            shownStrikes = Melee.Strikes;
+            shownDodges = Melee.Dodges;
+            Look.Play(Clip(), again);
         }
 
         public void ResetSuspect()
@@ -130,6 +165,7 @@ namespace PolicePursuit.Gameplay
             transform.localPosition = post;
             transform.localRotation = Quaternion.Euler(0, 180, 0);
             Shapes.Paint(look, Colour);
+            Dress();
         }
 
         void Update()
@@ -144,7 +180,7 @@ namespace PolicePursuit.Gameplay
             var eye = transform.position + Vector3.up * WeaponController.ChestHeight;
             var chest = Target.position + Vector3.up * 1.1f;
             if (Physics.Linecast(eye, chest, out var hit) && hit.transform != Target) return;
-            Weapon.Fire(chest - eye); // the weapon's own interval and hit chance keep it fair
+            if (Weapon.Fire(chest - eye)) lastShot = Time.time; // the weapon's own interval and hit chance keep it fair
         }
 
         void Follow(float dt)
@@ -153,7 +189,11 @@ namespace PolicePursuit.Gameplay
             var goal = Escort.position - Escort.forward * EscortGap;
             goal.y = transform.position.y;
             var to = goal - transform.position;
-            if (to.magnitude > 0.1f) transform.position = Vector3.MoveTowards(transform.position, goal, EscortSpeed * dt);
+            if (to.magnitude > 0.1f)
+            {
+                transform.position = Vector3.MoveTowards(transform.position, goal, EscortSpeed * dt);
+                lastMoved = Time.time;
+            }
             var face = Vector3.ProjectOnPlane(Escort.position - transform.position, Vector3.up);
             if (face.sqrMagnitude > 0.01f) transform.rotation = Quaternion.LookRotation(face);
         }

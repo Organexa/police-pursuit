@@ -419,6 +419,51 @@ public class FlowTests
         game.ToMenu();
     }
 
+    // Milestone 5 step 2: the suspect is the punk and the prison guard the SWAT character; its clip follows its state.
+    [UnityTest]
+    public IEnumerator SuspectAndGuardAreAnimatedCharacters()
+    {
+        yield return null;
+        var game = GameManager.Instance;
+        game.ToMenu();
+        game.StartFreeRoam();
+        var world = game.World;
+        world.Police.Target = null;
+        var suspect = world.Suspect;
+        yield return new WaitForSeconds(0.5f);
+        Assert.IsNotNull(suspect.Look);
+        Assert.AreEqual(PolicePursuit.Gameplay.OpenWorld.RunnerCharacter, suspect.Look.name);
+        Assert.AreEqual("Idle_Gun", suspect.Look.Playing, "armed, waiting");
+        foreach (var r in suspect.GetComponentsInChildren<Renderer>())
+            Assert.IsTrue(!r.enabled || !r.gameObject.activeInHierarchy || r.transform.IsChildOf(suspect.Look.transform),
+                r.name + ": no capsule shows under the character");
+
+        suspect.Surrender();
+        yield return null;
+        Assert.AreEqual("Wave", suspect.Look.Playing, "giving up");
+        Assert.IsTrue(suspect.Cuff(world.Walker.transform));
+        yield return null;
+        Assert.AreEqual("Idle", suspect.Look.Playing, "cuffed, standing");
+        world.ExitCar();
+        world.Walker.Place(suspect.transform.position + Vector3.forward * 6, 0);
+        for (int i = 0; i < 5; i++) yield return null;
+        Assert.AreEqual("Walk", suspect.Look.Playing, "led away");
+
+        game.StartFreeRoam(); // a fresh suspect
+        world.Police.Target = null;
+        yield return null;
+        world.Suspect.Health.TakeDamage(1000);
+        yield return null;
+        Assert.AreEqual(PolicePursuit.Gameplay.Suspect.State.Down, world.Suspect.Now);
+        Assert.AreEqual("Death", world.Suspect.Look.Playing, "downed: lies down");
+        Assert.AreEqual(0, world.Suspect.transform.eulerAngles.z, 0.1f, "the clip lays it down, not a tilted capsule");
+
+        game.StartMission(PolicePursuit.Gameplay.Mission.Role.Prisoner);
+        yield return null;
+        Assert.AreEqual(PolicePursuit.Gameplay.OpenWorld.PoliceCharacter, world.Suspect.Look.name, "the prison guard");
+        game.ToMenu();
+    }
+
     [UnityTest]
     public IEnumerator OpenWorldMeleeComboBlockAndDodge()
     {

@@ -370,6 +370,7 @@ namespace PolicePursuit.Gameplay
             Fleer.gameObject.SetActive(false);
             HidePads();
             Suspect.Colour = Shapes.Hex(0xFF8A00);
+            Suspect.Character = RunnerCharacter;
             PlaceSuspect(SuspectPost);
             Mission?.Setup(this);
         }
@@ -847,9 +848,8 @@ namespace PolicePursuit.Gameplay
         {
             var s = States.State;
             if (s == PlayerState.Incapacitated || s == PlayerState.Captured) return "Death";
-            if (Melee.Dodging) return "Roll";
-            if (Melee.Striking) return Melee.HeavyStrike ? "Kick_Right" : Melee.Combo % 2 == 1 ? "Punch_Right" : "Punch_Left";
-            if (Melee.Blocking) return "Idle_Sword"; // a guard stance
+            var fight = CharacterModel.FightClip(Melee);
+            if (fight != null) return fight;
             if (cuffTime > 0) return "Interact";
             if (Gun.Reloading || Time.time - lastShotAt < ShootingFor) return Walker.Speed > 0.5f ? "Run_Shoot" : "Idle_Gun_Shoot";
             return Walker.Speed < 0.3f ? "Idle" : Walker.Speed < 3.5f ? "Walk" : "Run";

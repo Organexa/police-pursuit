@@ -76,6 +76,13 @@ namespace PolicePursuit.Gameplay
 
         public bool Has(string clip) => clips.ContainsKey(clip);
 
+        // The clip for a fighter's melee move under way (punches alternate hands in a combo), or null when none is.
+        public static string FightClip(MeleeController m) =>
+            m.Dodging ? "Roll"
+            : m.Striking ? (m.HeavyStrike ? "Kick_Right" : m.Combo % 2 == 1 ? "Punch_Right" : "Punch_Left")
+            : m.Blocking ? "Idle_Sword" // a guard stance
+            : null;
+
         // Starts `clip` unless it is already playing (or again from the start with `restart`). False if there is none.
         public bool Play(string clip, bool restart = false)
         {

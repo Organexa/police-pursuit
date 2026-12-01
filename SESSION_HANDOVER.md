@@ -88,6 +88,8 @@ Open world is a separate mode beside the endless run · placeholder art until th
 
 - **Milestone 5 step 1 (2026-12-01), built and tested on the scratch copy, not committed:** ComfyUI figures could not be cut into moving limbs (`tools/rig_parts.py` kept, works on clean input), so the user chose a CC0 pack: `Resources/Characters/Swat.fbx` and `Punk.fbx` (Quaternius "Ultimate Modular Men", 24 clips each; originals in `C:\PolicePursuit-Assets`). `Gameplay/CharacterModel.cs` (Playables cross-fade, sized after its first pose), `Editor/CharacterImport.cs` (generic rig, looping movement clips), `Walker.Dress`, `OpenWorld.WalkerClip/AnimateWalker`, `MeleeController.Striking/HeavyStrike/Strikes/Dodges/FistShown`. EditMode 62/62, PlayMode 85/85; screenshots checked. Next: the suspect and guard (no hands-up or cuff clips in the pack), then pedestrians.
 
+- **Milestone 5 step 2 (2026-12-01), built and tested on the scratch copy, not committed:** `Suspect.Character`/`Look`/`Clip()` (Punk; the PrisonBreak guard is Swat): armed `Idle_Gun`/`Idle_Gun_Shoot`, fight moves through `CharacterModel.FightClip` (shared with the player), surrendered `Wave` (looping, stand-in for hands up), cuffed `Walk`/`Idle`, downed `Death` (no capsule tilt). `CharacterImport.GetVersion() = 2` (Wave loops). EditMode 62/62, PlayMode 86/86. Next: pedestrians (needs the Casual/Suit/Worker download, about 23 MB, ask first).
+
 ## Exact next steps
 Working through `docs/GAP-ANALYSIS.md` milestones in order (the user said "go in that order"). Milestones 1–3 are done; 4 is done except the phone part. Ask the user which to take next; don't start one unasked.
 1. Milestone 4, phone part: real frame rates/profiler on the user's phone over USB, or Firebase Test Lab (account set up by the user).

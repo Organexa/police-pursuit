@@ -170,6 +170,7 @@ namespace PolicePursuit.Gameplay
             w.ShowPad(Garage, 12);
             w.ShowPad(Safehouse, 10);
             w.Suspect.Colour = Color.blue; // the guard
+            w.Suspect.Character = OpenWorld.PoliceCharacter;
             w.PlaceSuspect(GuardPost);
         }
 
