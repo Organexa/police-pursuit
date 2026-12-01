@@ -177,6 +177,39 @@ public class FlowTests
     }
 
     [UnityTest]
+    public IEnumerator OpenWorldHasFootstepsAndWantedMusic()
+    {
+        yield return null;
+        var game = GameManager.Instance;
+        var before = game.Settings;
+        game.ToMenu();
+        game.ApplySettings(new SaveData { musicVolume = 1, soundVolume = 1 });
+        game.StartFreeRoam();
+        var world = game.World;
+        var drums = System.Array.Find(game.Sound.GetComponents<AudioSource>(), s => s.clip != null && s.clip.name == "music-drums");
+        yield return new WaitForSeconds(1); // settles
+        Assert.IsTrue(world.ExitCar(), "room to get out");
+        world.ChaseTime = 40; // two stars
+        yield return null;
+        yield return null;
+        Assert.AreEqual(2, world.Wanted);
+        Assert.Greater(drums.volume, 0, "the drums join at two stars, on foot too");
+
+        int steps = game.Sound.Steps;
+        for (float t = 0; t < 2; t += Time.deltaTime)
+        {
+            world.Walker.Move = Vector2.up;
+            yield return null;
+        }
+        world.Walker.Move = Vector2.zero;
+        Assert.Greater(game.Sound.Steps, steps + 2, "footsteps while walking");
+        steps = game.Sound.Steps;
+        for (float t = 0; t < 0.5f; t += Time.deltaTime) yield return null;
+        Assert.AreEqual(steps, game.Sound.Steps, "silent standing still");
+        game.ApplySettings(before);
+    }
+
+    [UnityTest]
     public IEnumerator MusicFollowsItsOwnSlider()
     {
         yield return null;
@@ -2482,6 +2515,7 @@ public class FlowTests
         // Into the north wall at 20 m/s (x = 0 is a road running up to the wall, clear of the parked cars).
         Assert.IsFalse(world.Police.GetComponent<PolicePursuit.Gameplay.VehicleController>().TakesDamage, "AI cars never break down");
         Assert.AreEqual(PolicePursuit.Gameplay.VehicleController.MaxCondition, car.Condition);
+        int crashesHeard = game.Sound.Crashes;
         for (int crash = 0; crash < 4 && !car.Wrecked; crash++)
         {
             car.Place(new Vector3(0, 0.6f, PolicePursuit.Gameplay.OpenWorld.Edge - 12), 0);
@@ -2491,6 +2525,7 @@ public class FlowTests
             if (crash == 0) Assert.Less(car.Condition, PolicePursuit.Gameplay.VehicleController.MaxCondition, "a hard hit costs condition");
         }
         Assert.IsTrue(car.Wrecked, "enough hard hits wreck it");
+        Assert.Greater(game.Sound.Crashes, crashesHeard, "each hard hit is heard");
 
         car.Place(new Vector3(0, 0.6f, 20), 0);
         yield return new WaitForFixedUpdate();

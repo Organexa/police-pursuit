@@ -15,14 +15,15 @@ namespace PolicePursuit.Gameplay
         const float SirenRange = 60f; // metres
 
         GameManager game;
-        AudioSource engine, siren, effects, ui;
-        AudioClip crash, coin, whoosh, click, horn, bark, splash;
+        AudioSource engine, siren, skid, effects, ui;
+        AudioClip crash, coin, whoosh, click, horn, bark, splash, step;
         readonly AudioSource[] music = new AudioSource[3];
 
-        // Layer 0 (bass and kick) always plays; drums join at two stars and the lead at three, only while driving.
-        public static float MusicGain(int layer, int wanted, bool driving) =>
+        // Layer 0 (bass and kick) always plays; drums join at two stars and the lead at three, only in play
+        // (an endless run, or the open world on foot or driving).
+        public static float MusicGain(int layer, int wanted, bool playing) =>
             layer == 0 ? 0.35f
-            : !driving ? 0
+            : !playing ? 0
             : layer == 1 ? (wanted >= 2 ? 0.25f : 0)
             : wanted >= 3 ? 0.12f + 0.04f * (wanted - 3) : 0;
 
@@ -61,11 +62,20 @@ namespace PolicePursuit.Gameplay
         // Louder as the police get closer, silent beyond SirenRange.
         public static float SirenVolume(float distance) => Mathf.Clamp01(1 - distance / SirenRange);
 
+        // Metres between footsteps: longer strides when running.
+        public static float StepLength(float speed) => 0.5f + 0.12f * speed;
+
+        // Counted for tests: footsteps heard and open-world crashes (hits that cost the car condition).
+        public int Steps { get; private set; }
+        public int Crashes { get; private set; }
+        float lastCondition = -1, stepDistance;
+
         public void Init(GameManager manager)
         {
             game = manager;
             engine = Source(Clip("engine", 1f, Engine), true);
             siren = Source(Clip("siren", 1f, Siren), true);
+            skid = Source(Clip("skid", 1f, Skid()), true);
             effects = Source(null, false);
             ui = Source(null, false);
             ui.ignoreListenerPause = true; // buttons on the pause screen still click
@@ -94,6 +104,9 @@ namespace PolicePursuit.Gameplay
             });
             var drops = new Random(4);
             splash = Clip("splash", 0.35f, t => (float)(drops.NextDouble() * 2 - 1) * 0.5f * Mathf.Exp(-9 * t) * Mathf.Min(1, t * 60));
+            // A soft thud: low tone plus a click of grit, gone in a tenth of a second.
+            var grit = new Random(5);
+            step = Clip("step", 0.12f, t => (0.6f * Tone(90, t) + 0.4f * (float)(grit.NextDouble() * 2 - 1)) * Mathf.Exp(-40 * t));
             horn = Clip("horn", 0.45f, t => (Tone(415, t) + Tone(523, t)) * 0.35f * Mathf.Min(1, t * 40, (0.45f - t) * 20));
         }
 
@@ -118,8 +131,28 @@ namespace PolicePursuit.Gameplay
             if (world != null) // your own siren is right on top of you; the chaser's fades with distance
                 sirenAt = world.SirenOn ? 0 : world.Police.gameObject.activeSelf ? world.PoliceDistance : float.MaxValue;
             siren.volume = 0.35f * SirenVolume(sirenAt);
+            skid.volume = roamDriving && (world.Car.Sliding(0, out _) || world.Car.Sliding(1, out _)) ? 0.3f : 0;
+            Roam(world);
+            int wanted = world != null ? world.Wanted : game.Wanted;
             for (int i = 0; i < music.Length; i++)
-                music[i].volume = game.Settings.musicVolume * MusicGain(i, game.Wanted, driving);
+                music[i].volume = game.Settings.musicVolume * MusicGain(i, wanted, driving || world != null);
+        }
+
+        // Open world: a crash sound whenever the car loses condition, footsteps while walking on the ground.
+        void Roam(OpenWorld world)
+        {
+            if (world == null) { lastCondition = -1; stepDistance = 0; return; }
+            float condition = world.Car.Condition;
+            if (condition < lastCondition) { Hit(); Crashes++; }
+            lastCondition = condition;
+
+            var walker = world.OnFoot ? world.Walker : null;
+            if (walker == null || !walker.Body.isGrounded || walker.Speed < 0.5f) { stepDistance = 0; return; }
+            stepDistance += walker.Speed * Time.deltaTime;
+            if (stepDistance < StepLength(walker.Speed)) return;
+            stepDistance = 0;
+            effects.PlayOneShot(step, 0.4f);
+            Steps++;
         }
 
         AudioSource Source(AudioClip loop, bool looping)
@@ -210,6 +243,14 @@ namespace PolicePursuit.Gameplay
         {
             var random = new Random(1);
             return t => (float)(random.NextDouble() * 2 - 1) * Mathf.Exp(-8 * t);
+        }
+
+        // Tyre squeal: a wavering 1.1 kHz whine over hiss. Whole cycles per second, so the loop does not click.
+        static Func<float, float> Skid()
+        {
+            var random = new Random(6);
+            return t => 0.35f * Mathf.Sin(2 * Mathf.PI * 1100 * t + 3 * Mathf.Sin(2 * Mathf.PI * 7 * t))
+                + 0.15f * (float)(random.NextDouble() * 2 - 1);
         }
 
         static Func<float, float> Whoosh()

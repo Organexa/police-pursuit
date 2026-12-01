@@ -370,6 +370,7 @@ public class CoreTests
         Assert.AreEqual(0f, Sound.MusicGain(2, 2, true));
         Assert.Greater(Sound.MusicGain(2, 3, true), 0);
         Assert.Greater(Sound.MusicGain(2, 5, true), Sound.MusicGain(2, 3, true));
+        Assert.Greater(Sound.StepLength(Walker.SprintSpeed), Sound.StepLength(Walker.WalkSpeed), "longer strides running");
     }
 
     [Test]
