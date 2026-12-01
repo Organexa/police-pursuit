@@ -14,6 +14,7 @@ namespace PolicePursuit.Gameplay
         public Rigidbody Body { get; private set; }
         public float Speed { get; private set; }
         public bool Crashed { get; private set; }
+        public float SirenHeardAt { get; set; } = -10; // last check that heard a siren, for CivilTraffic.SirenGrace
         public float CrashedAt { get; private set; }
         Vector2Int from, to;
         bool toEnd; // false: heading for the segment's start point, true: for its end
@@ -67,6 +68,7 @@ namespace PolicePursuit.Gameplay
             Crashed = false;
             blockedFor = shift = applied = 0;
             PullingOver = false;
+            SirenHeardAt = -10;
             gameObject.SetActive(true);
             Speed = Cruise * 0.5f;
             Body.isKinematic = true; // driven by script; the player and police still bump into it
@@ -156,6 +158,9 @@ namespace PolicePursuit.Gameplay
         public VehicleController PlayerSiren { get; set; } // the player's police car while its siren is on
         public VehicleController[] MoreSirens { get; set; } = new VehicleController[0]; // e.g. roadblock cars
         public const float SirenHeard = 25, SirenFrom = 3; // only a police car on the move has its siren going
+        // A siren car that dips under SirenFrom for a moment (braking, a bump) does not wave traffic back out: cars stay
+        // pulled over until no siren has been heard for this long (checks run every 0.2 s: two misses are forgiven).
+        public const float SirenGrace = 0.5f;
         float nextSirenCheck;
 
         // Behind or alongside (not already well past) and close: the siren tells a driver to make way.
@@ -216,7 +221,10 @@ namespace PolicePursuit.Gameplay
             {
                 nextSirenCheck = Time.time + 0.2f;
                 foreach (var car in Cars)
-                    car.PullingOver = !car.Crashed && (Heard(car, PoliceCar) || Heard(car, PlayerSiren) || HeardAny(car));
+                {
+                    if (Heard(car, PoliceCar) || Heard(car, PlayerSiren) || HeardAny(car)) car.SirenHeardAt = Time.time;
+                    car.PullingOver = !car.Crashed && Time.time - car.SirenHeardAt < SirenGrace;
+                }
             }
             foreach (var car in Cars)
             {

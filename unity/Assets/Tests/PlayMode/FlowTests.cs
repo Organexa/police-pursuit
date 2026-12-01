@@ -1373,7 +1373,7 @@ public class FlowTests
         Assert.Greater(civ.transform.position.x - laneX, 0.6f, "eases towards the kerb on its right");
 
         police.Place(PolicePursuit.Gameplay.OpenWorld.PoliceSpawn, 0);
-        yield return new WaitForSeconds(0.5f);
+        yield return new WaitForSeconds(1); // past CivilTraffic.SirenGrace
         Assert.IsFalse(civ.PullingOver, "carries on once the police have gone");
     }
 
@@ -1406,8 +1406,16 @@ public class FlowTests
         }
         Assert.IsTrue(civ.PullingOver, "traffic makes way for your siren");
 
+        // A moment's stop (braking, a bump) does not wave them back out.
+        for (float t = 0; t < 0.15f; t += Time.deltaTime)
+        {
+            world.Car.Place(civ.transform.position - civ.transform.forward * 10 + Vector3.up * 0.6f, 0);
+            yield return null;
+        }
+        Assert.IsTrue(civ.PullingOver, "still pulled over after a moment's stop");
+
         world.ToggleSiren();
-        for (float t = 0; t < 0.5f; t += Time.deltaTime)
+        for (float t = 0; t < 1; t += Time.deltaTime) // the grace runs out first
         {
             world.Car.Place(civ.transform.position - civ.transform.forward * 10 + Vector3.up * 0.6f, 0);
             world.Car.Body.linearVelocity = Vector3.forward * 6;

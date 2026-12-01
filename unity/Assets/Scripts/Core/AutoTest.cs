@@ -210,6 +210,16 @@ namespace PolicePursuit.Core
             Check("siren", world.SirenOn);
             yield return Shot("mission");
 
+            // The prisoner side: you start in Blackwater Prison's yard, facing the open gate, with the alarm going.
+            int blinks = world.AlarmBlinks;
+            game.StartMission(Mission.Role.Prisoner);
+            yield return new WaitForSeconds(2);
+            world = game.World;
+            float fromYard = Vector3.Distance(world.Car.transform.position, world.transform.TransformPoint(PrisonBreak.YardStart));
+            Check("prison-yard-start", fromYard < 2, $"{fromYard:F1} m from the yard start");
+            Check("prison-alarm", world.AlarmOn && world.AlarmBlinks > blinks, $"{world.AlarmBlinks - blinks} flashes");
+            yield return Shot("prison-yard");
+
             // Garage (GUI G4): the 3D showroom draws the selected car.
             game.ToMenu();
             var ui = FindAnyObjectByType<UI.GameUI>();
