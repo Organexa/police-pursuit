@@ -437,6 +437,7 @@ namespace PolicePursuit.Core
             if (TutorialStep == 0)
             {
                 save.bestScore = Math.Max(save.bestScore, Stats.Score);
+                Daily.Roll(save, Daily.Today); // before this run's totals, so they count today
                 save.runs++;
                 save.distanceM += Stats.DistanceM;
                 save.nearMisses += Stats.NearMisses;
@@ -544,6 +545,7 @@ namespace PolicePursuit.Core
         void Record(Action<SaveData> change)
         {
             var save = SaveData.Load(SaveData.DefaultPath);
+            Daily.Roll(save, Daily.Today); // a new day starts from the totals before this change, so it counts
             change(save);
             Award(save);
             save.Save(SaveData.DefaultPath);

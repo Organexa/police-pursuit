@@ -3136,6 +3136,10 @@ public class FlowTests
         foreach (var a in Career.All)
             if (now.achievements.Contains(a.Id) && !before.achievements.Contains(a.Id)) paid += a.Coins;
         for (int r = before.rankPaid + 1; r <= now.rankPaid; r++) paid += Career.RankReward(r);
+        if (now.daily != null)
+            foreach (var id in now.daily.paid)
+                if (before.daily == null || before.daily.day != now.daily.day || !before.daily.paid.Contains(id))
+                    paid += Daily.Find(id).Coins;
         return paid;
     }
 
@@ -3148,6 +3152,8 @@ public class FlowTests
         var game = GameManager.Instance;
         var start = new SaveData { tutorialDone = true, adConsent = -1, arrests = 3, distanceM = 12345, runs = 4, nearMisses = 7 };
         start.missionsWon.Add("midnight_prison_break_police");
+        Daily.Roll(start, Daily.Today); // today's challenges already paid, so the sums below do not depend on the date
+        foreach (var c in Daily.Pool) start.daily.paid.Add(c.Id);
         start.Save(SaveData.DefaultPath);
         game.ToMenu();
         var ui = Object.FindFirstObjectByType<PolicePursuit.UI.GameUI>();
@@ -3197,7 +3203,18 @@ public class FlowTests
         GameObject.Find("Button CAREER").GetComponent<UnityEngine.UI.Button>().onClick.Invoke();
         StringAssert.Contains("608 / 1,500 XP", ui.XpText.text, "+50 for each of the two escapes");
         StringAssert.Contains("ROBBER  -", ui.CareerMissions[1].text, "each mission names its own sides");
+
+        GameObject.Find("Button Daily").GetComponent<UnityEngine.UI.Button>().onClick.Invoke();
+        Assert.IsNotNull(GameObject.Find("Daily challenges"));
+        var today = Daily.For(Daily.Today);
+        for (int i = 0; i < Daily.PerDay; i++)
+        {
+            Assert.AreEqual(today[i].Goal.ToUpperInvariant(), ui.DailyGoals[2 * i].text);
+            Assert.AreEqual("DONE", ui.DailyStates[i].text, "marked paid at the start of this test");
+        }
+        StringAssert.StartsWith("NEW CHALLENGES IN ", ui.DailyRenews.text);
         game.ToMenu();
+        Assert.IsNull(GameObject.Find("Daily challenges"), "closes with the other career screens");
     }
 
     // GUI G5: the tabbed settings save at once and change the game: driving view, look sensitivity, reduced motion.

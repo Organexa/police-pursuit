@@ -45,6 +45,16 @@ namespace PolicePursuit.Core
         public double cityTimeS;    // time played in the city (missions and free roam)
         public int rankPaid;        // highest career rank whose coin reward was paid
         public List<string> achievements = new List<string>(); // earned (and paid) achievement ids
+        public long bonusXp;        // career XP from daily challenges
+        public DailyStart daily;    // today's daily challenges (Core/Daily.cs); stays on this phone
+
+        [Serializable]
+        public class DailyStart
+        {
+            public int day;                                     // days since 1970 (UTC)
+            public List<double> totals = new List<double>();    // Daily.Pool's totals when the day began
+            public List<string> paid = new List<string>();      // challenge ids already paid today
+        }
 
         public bool Owns(Car car) => car == CarList.All[0] || unlockedCars.Contains(car.Id);
 
@@ -94,7 +104,7 @@ namespace PolicePursuit.Core
         }
 
         // Cloud save rules: coins = max, best = max, cars and won missions = union, upgrade levels = the higher per car,
-        // paint = this phone's unless only the cloud has one, lifetime totals and paid rank = max, achievements = union;
+        // paint = this phone's unless only the cloud has one, lifetime totals, paid rank and daily-challenge XP = max, achievements = union;
         // everything else stays local.
         // shortcut: max can give back coins spent while offline; that only affects the player's own game (TRD §5).
         // shortcut: max keeps the larger of two phones' totals instead of adding them; fine while one phone is the norm.
@@ -111,6 +121,7 @@ namespace PolicePursuit.Core
             busted = Math.Max(busted, cloud.busted);
             cityTimeS = Math.Max(cityTimeS, cloud.cityTimeS);
             rankPaid = Math.Max(rankPaid, cloud.rankPaid);
+            bonusXp = Math.Max(bonusXp, cloud.bonusXp);
             if (cloud.achievements != null)
                 foreach (var id in cloud.achievements)
                     if (!achievements.Contains(id)) achievements.Add(id);

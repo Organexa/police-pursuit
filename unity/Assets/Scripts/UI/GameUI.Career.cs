@@ -12,7 +12,11 @@ namespace PolicePursuit.UI
     // pop-up that announces a new rank or achievement on any screen.
     public partial class GameUI
     {
-        GameObject career, profile, achievementsScreen, toast;
+        GameObject career, profile, achievementsScreen, dailyScreen, toast;
+        public readonly List<TMP_Text> DailyGoals = new List<TMP_Text>();
+        public readonly List<TMP_Text> DailyStates = new List<TMP_Text>();
+        public TMP_Text DailyRenews { get; private set; }
+        readonly List<RectTransform> dailyFills = new List<RectTransform>();
         public TMP_Text RankText { get; private set; }
         public TMP_Text XpText { get; private set; }
         public TMP_Text ProfileName { get; private set; }
@@ -45,7 +49,34 @@ namespace PolicePursuit.UI
             head.characterSpacing = 12;
             for (int i = 0; i < Gameplay.Mission.Ids.Length; i++)
                 CareerMissions.Add(Label(career.transform, Middle, new Vector2(0, 8 - i * 32), new Vector2(640, 28), 17, TextAnchor.MiddleLeft));
-            MakeButton(career.transform, "Back", Middle, new Vector2(0, -175), Button, () => career.SetActive(false));
+            MakeButton(career.transform, "Daily", Middle, new Vector2(-115, -175), Button, OpenDaily);
+            MakeButton(career.transform, "Back", Middle, new Vector2(115, -175), Button, () => career.SetActive(false));
+
+            dailyScreen = Panel(safe, "Daily challenges", Style.Backdrop);
+            Title(dailyScreen, "DAILY CHALLENGES", 185);
+            for (int i = 0; i < Daily.PerDay; i++)
+            {
+                var row = Box(dailyScreen.transform, "Daily " + i, Middle, new Vector2(0, 100 - i * 62), new Vector2(560, 52), Style.Graphite);
+                row.raycastTarget = false;
+                var goal = Heading(row.transform, new Vector2(0, 0.5f), new Vector2(14, 8), new Vector2(380, 20), 14, TextAnchor.MiddleLeft);
+                DailyGoals.Add(goal);
+                var reward = Label(row.transform, new Vector2(0, 0.5f), new Vector2(14, -11), new Vector2(380, 16), 12, TextAnchor.MiddleLeft);
+                reward.color = Style.Muted;
+                DailyGoals.Add(reward); // goal, reward, goal, reward...
+                var state = Label(row.transform, new Vector2(1, 0.5f), new Vector2(-14, 0), new Vector2(150, 22), 14, TextAnchor.MiddleRight);
+                DailyStates.Add(state);
+                var track = Box(row.transform, "Track", new Vector2(0.5f, 0), new Vector2(0, 0), new Vector2(560, 3), Style.Steel);
+                track.raycastTarget = false;
+                var fill = Rect("Fill", track.transform);
+                Stretch(fill);
+                var image = fill.gameObject.AddComponent<Image>();
+                image.color = Style.Blue;
+                image.raycastTarget = false;
+                dailyFills.Add(fill);
+            }
+            DailyRenews = Label(dailyScreen.transform, Middle, new Vector2(0, -90), new Vector2(560, 22), 14, TextAnchor.MiddleCenter);
+            DailyRenews.color = Style.Silver;
+            MakeButton(dailyScreen.transform, "Back", Middle, new Vector2(0, -175), Button, () => dailyScreen.SetActive(false));
 
             profile = Panel(safe, "Profile", Style.Backdrop);
             Title(profile, "PROFILE", 185);
@@ -106,6 +137,7 @@ namespace PolicePursuit.UI
             career.SetActive(false);
             profile.SetActive(false);
             achievementsScreen.SetActive(false);
+            dailyScreen.SetActive(false);
         }
 
         public void OpenCareer()
@@ -166,6 +198,27 @@ namespace PolicePursuit.UI
                 SetMeter(achievementFills[i], earned ? 1 : Career.Progress(a, save));
             }
             achievementsScreen.SetActive(true);
+        }
+
+        public void OpenDaily()
+        {
+            var save = SaveData.Load(SaveData.DefaultPath);
+            int day = Daily.Today;
+            var today = Daily.For(day);
+            for (int i = 0; i < today.Length; i++)
+            {
+                var c = today[i];
+                bool paid = Daily.Paid(c, save, day);
+                double value = System.Math.Min(System.Math.Floor(Daily.Value(c, save, day)), c.Target);
+                DailyGoals[2 * i].text = c.Goal.ToUpperInvariant();
+                DailyGoals[2 * i + 1].text = $"+{c.Coins} COINS   +{c.Xp} XP";
+                DailyStates[i].text = paid ? "DONE" : $"{N(value)} / {N(c.Target)}";
+                DailyStates[i].color = paid ? Style.Success : Style.Silver;
+                SetMeter(dailyFills[i], paid ? 1 : (float)(value / c.Target));
+            }
+            var left = System.DateTime.UtcNow.Date.AddDays(1) - System.DateTime.UtcNow;
+            DailyRenews.text = $"NEW CHALLENGES IN {(int)left.TotalHours} H {left.Minutes:00} M";
+            dailyScreen.SetActive(true);
         }
 
         // Called by the game when ranks or achievements are paid; shown one after another.

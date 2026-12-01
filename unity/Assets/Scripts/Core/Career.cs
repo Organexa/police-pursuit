@@ -20,7 +20,7 @@ namespace PolicePursuit.Core
 
         public static long Xp(SaveData s) =>
             (long)(s.distanceM / 100) + (long)s.nearMisses * XpNearMiss + (long)s.arrests * XpArrest
-            + (long)s.escapes * XpEscape + (long)SidesWon(s) * XpMissionSide;
+            + (long)s.escapes * XpEscape + (long)SidesWon(s) * XpMissionSide + s.bonusXp;
 
         // Index into Ranks: 0 is Rookie.
         public static int RankOf(long xp)
@@ -100,11 +100,12 @@ namespace PolicePursuit.Core
         public static bool Done(Achievement a, SaveData s) => a.Value(s) >= a.Target;
         public static float Progress(Achievement a, SaveData s) => (float)Math.Min(1, a.Value(s) / a.Target);
 
-        // Pays every rank reached and every achievement earned that has not been paid yet, into the save;
+        // Pays the day's finished daily challenges, every rank reached and every achievement earned that has not been paid yet, into the save;
         // returns what to announce. The caller saves.
         public static List<string> Award(SaveData s)
         {
             var news = new List<string>();
+            Daily.Pay(s, Daily.Today, news); // first: its XP can reach a rank
             int rank = RankOf(Xp(s));
             for (int r = s.rankPaid + 1; r <= rank; r++)
             {

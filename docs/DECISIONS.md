@@ -103,3 +103,4 @@ _Last updated: 2026-11-29_
 - Character art and animations (blocks milestone 5).
 - Open-world scores on the leaderboard (needs a server rule first).
 - Phone performance evidence: your phone over USB, or Firebase Test Lab with an account you set up.
+| 2026-12-01 | Daily challenges: three a day (UTC) from a pool of six, the same on every phone; progress is the growth of the lifetime totals since the day began, each pays 100-150 coins and 60-100 career XP once. Today's progress stays on the phone; the daily XP merges by max. | No new counters during play; reuses the career rules and pop-ups. | built |

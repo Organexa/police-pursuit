@@ -893,4 +893,47 @@ public class CoreTests
         s.Reset();
         Assert.AreEqual(PlayerState.Driving, s.State, "a fresh start");
     }
+
+    [Test]
+    public void DailyChallengesPickPayOnceAndRenew()
+    {
+        var first = Daily.For(20000);
+        Assert.AreEqual(Daily.PerDay, first.Length);
+        Assert.AreEqual(Daily.PerDay, new System.Collections.Generic.HashSet<Daily.Challenge>(first).Count, "three different ones");
+        CollectionAssert.AreEqual(first, Daily.For(20000), "the same three on every phone");
+        bool varies = false;
+        for (int d = 20001; d < 20030; d++) varies |= !new System.Collections.Generic.HashSet<Daily.Challenge>(Daily.For(d)).SetEquals(first);
+        Assert.IsTrue(varies, "other days bring other challenges");
+
+        int day = 20000;
+        while (System.Array.IndexOf(Daily.For(day), Daily.Find("arrests")) < 0) day++;
+        var arrests = Daily.Find("arrests");
+        var s = new SaveData { arrests = 5, coins = 10 };
+        Daily.Roll(s, day);
+        Assert.AreEqual(0, Daily.Value(arrests, s, day), "counts from the start of the day");
+        s.arrests += 1;
+        var news = new System.Collections.Generic.List<string>();
+        Daily.Pay(s, day, news);
+        Assert.AreEqual(0, news.Count, "one of two");
+        s.arrests += 1;
+        Daily.Pay(s, day, news);
+        Assert.AreEqual(1, news.Count);
+        Assert.AreEqual(10 + arrests.Coins, s.coins);
+        Assert.AreEqual(arrests.Xp, s.bonusXp);
+        Assert.AreEqual(Career.Xp(new SaveData { arrests = 7 }) + arrests.Xp, Career.Xp(s), "the XP counts toward the rank");
+        Daily.Pay(s, day, news);
+        Assert.AreEqual(10 + arrests.Coins, s.coins, "paid once");
+        Assert.IsTrue(Daily.Paid(arrests, s, day));
+
+        Daily.Roll(s, day + 1);
+        Assert.AreEqual(0, Daily.Value(arrests, s, day + 1), "a new day starts again from zero");
+        Assert.IsFalse(Daily.Paid(arrests, s, day + 1));
+
+        var cloud = new SaveData { bonusXp = 500 };
+        s.Merge(cloud);
+        Assert.AreEqual(500, s.bonusXp, "daily XP merges like the other totals (max)");
+        var loaded = JsonUtility.FromJson<SaveData>(JsonUtility.ToJson(new SaveData()));
+        Daily.Roll(loaded, day);
+        Assert.AreEqual(Daily.Pool.Length, loaded.daily.totals.Count, "an old save without daily state starts today");
+    }
 }
