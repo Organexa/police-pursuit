@@ -110,6 +110,26 @@ namespace PolicePursuit.Gameplay
         public const float DogRest = 30; // after a dog loses your scent, none comes out again for this long
         float noDogUntil;
 
+        // A fuel station in place of the building south-west of the centre: drive in under the canopy and stop for
+        // FuelFor seconds to repair the car and refill the nitro.
+        public static readonly Vector2Int FuelBlock = new Vector2Int(1, 1);
+        public static Vector3 FuelCentre => BlockCentre(FuelBlock);
+        public const float CanopyHalfX = 8, CanopyHalfZ = 5, CanopyHeight = 5.2f, FuelFor = 2;
+        public static bool UnderCanopy(Vector3 p) =>
+            Mathf.Abs(p.x - FuelCentre.x) < CanopyHalfX && Mathf.Abs(p.z - FuelCentre.z) < CanopyHalfZ;
+        public int Refuels { get; private set; }
+        float fuelTime;
+
+        // Blackwater Prison (Mission 1's story) in place of the building north-east of the centre: a walled yard with
+        // an open gate onto the road the escape starts on, a cell block, a guard tower and floodlights.
+        public static readonly Vector2Int PrisonBlock = new Vector2Int(2, 2);
+        public static Vector3 PrisonCentre => BlockCentre(PrisonBlock);
+        public const float PrisonWall = 6, PrisonGate = 8;
+        public static Vector3 PrisonGateAt => PrisonCentre + Vector3.left * ((Pitch - Road) / 2);
+
+        public static Vector3 BlockCentre(Vector2Int b) =>
+            new Vector3((b.x - Blocks / 2f + 0.5f) * Pitch, 0, (b.y - Blocks / 2f + 0.5f) * Pitch);
+
         // A park with a pond in place of one building, south-east of the centre. Wading is slow; dogs lose the scent.
         public static readonly Vector2Int ParkBlock = new Vector2Int(2, 1);
         public const float PondHalf = 14;
@@ -233,6 +253,8 @@ namespace PolicePursuit.Gameplay
                 var centre = new Vector3((x - Blocks / 2f + 0.5f) * Pitch, h / 2, (z - Blocks / 2f + 0.5f) * Pitch);
                 float pavement = Pitch - Road + Pedestrian.Pavement * 2;
                 Shapes.Box(transform, new Vector3(centre.x, 0.02f, centre.z), new Vector3(pavement, 0.04f, pavement), Shapes.Hex(0x3A3F4A));
+                if (new Vector2Int(x, z) == FuelBlock) { BuildFuelStation(); continue; }
+                if (new Vector2Int(x, z) == PrisonBlock) { BuildPrison(); continue; }
                 if (new Vector2Int(x, z) == ParkBlock)
                 {
                     Shapes.Box(transform, new Vector3(centre.x, 0.03f, centre.z), new Vector3(Pitch - Road, 0.04f, Pitch - Road), Shapes.Hex(0x1F3A24));
@@ -496,6 +518,72 @@ namespace PolicePursuit.Gameplay
             var go = Shapes.Box(transform, pos, size, colour);
             go.AddComponent<BoxCollider>(); // Shapes strips colliders; the open world needs them
             return go;
+        }
+
+        void BuildFuelStation()
+        {
+            var c = FuelCentre;
+            float lot = Pitch - Road;
+            Shapes.Box(transform, c + Vector3.up * 0.03f, new Vector3(lot, 0.04f, lot), Shapes.Hex(0x30343C)).name = "Forecourt";
+            Solid(c + Vector3.up * CanopyHeight, new Vector3(CanopyHalfX * 2, 0.6f, CanopyHalfZ * 2), Shapes.Hex(0xE8E8E8)).name = "Canopy";
+            Shapes.Box(transform, c + Vector3.up * (CanopyHeight - 0.32f), new Vector3(CanopyHalfX * 2 - 1, 0.05f, CanopyHalfZ * 2 - 1),
+                Shapes.Hex(0xFFF1C9), glow: 1.5f).name = "Canopy light";
+            foreach (float x in new[] { -CanopyHalfX + 0.5f, CanopyHalfX - 0.5f })
+            foreach (float z in new[] { -CanopyHalfZ + 0.5f, CanopyHalfZ - 0.5f })
+                Solid(c + new Vector3(x, CanopyHeight / 2, z), new Vector3(0.4f, CanopyHeight, 0.4f), Shapes.Hex(0xB0B4BC)).name = "Canopy pillar";
+            // One pump island down the middle; cars pull up either side of it.
+            Solid(c + Vector3.up * 0.08f, new Vector3(1.4f, 0.16f, 8), Shapes.Hex(0x8A8F99)).name = "Pump island";
+            foreach (float z in new[] { -2.5f, 2.5f })
+                Solid(c + new Vector3(0, 0.9f, z), new Vector3(0.8f, 1.6f, 1.2f), Shapes.Hex(0xD7263D)).name = "Fuel pump";
+            var shop = Solid(c + new Vector3(0, 2, lot / 2 - 4), new Vector3(14, 4, 8), Shapes.Navy);
+            shop.name = "Fuel shop";
+            Shapes.LightWindows(shop.GetComponent<Renderer>());
+            Shapes.Box(transform, c + new Vector3(0, 4.6f, lot / 2 - 8.05f), new Vector3(8, 0.8f, 0.1f), Shapes.Cyan, glow: 2).name = "Fuel sign";
+        }
+
+        void BuildPrison()
+        {
+            var c = PrisonCentre;
+            float lot = Pitch - Road, half = lot / 2 - 0.3f;
+            var wall = Shapes.Hex(0x8A8F99);
+            Shapes.Box(transform, c + Vector3.up * 0.03f, new Vector3(lot, 0.04f, lot), Shapes.Hex(0x4A4E57)).name = "Prison yard";
+            Solid(c + new Vector3(0, PrisonWall / 2, half), new Vector3(lot, PrisonWall, 0.6f), wall).name = "Prison wall";
+            Solid(c + new Vector3(0, PrisonWall / 2, -half), new Vector3(lot, PrisonWall, 0.6f), wall).name = "Prison wall";
+            Solid(c + new Vector3(half, PrisonWall / 2, 0), new Vector3(0.6f, PrisonWall, lot), wall).name = "Prison wall";
+            // The west wall, facing the road, in two parts either side of the open gate.
+            float piece = (lot - PrisonGate) / 2;
+            foreach (float s in new[] { -1f, 1f })
+                Solid(c + new Vector3(-half, PrisonWall / 2, s * (PrisonGate + piece) / 2), new Vector3(0.6f, PrisonWall, piece), wall).name = "Prison wall";
+            Solid(c + new Vector3(-half, PrisonWall + 0.5f, 0), new Vector3(0.8f, 1, PrisonGate + 1), wall).name = "Prison gate";
+            foreach (float s in new[] { -1f, 1f })
+                Shapes.Box(transform, c + new Vector3(-half - 0.45f, PrisonWall - 0.6f, s * (PrisonGate / 2 + 0.4f)), new Vector3(0.1f, 0.4f, 0.4f),
+                    Shapes.Red, glow: 2).name = "Gate light";
+
+            var cells = Solid(c + new Vector3(8, 5, 2), new Vector3(14, 10, 26), Shapes.Navy);
+            cells.name = "Cell block";
+            Shapes.LightWindows(cells.GetComponent<Renderer>());
+            var tower = c + new Vector3(half - 1.5f, 0, half - 1.5f);
+            Solid(tower + Vector3.up * 4.5f, new Vector3(1.6f, 9, 1.6f), wall).name = "Guard tower";
+            Solid(tower + Vector3.up * 10.25f, new Vector3(4, 2.5f, 4), Shapes.Hex(0x2A2E38)).name = "Guard tower cabin";
+            Shapes.Box(transform, tower + Vector3.up * 10.5f, new Vector3(4.1f, 0.6f, 4.1f), Shapes.Hex(0xFFF1C9), glow: 1.5f).name = "Tower light";
+            foreach (var at in new[] { new Vector3(-10, 0, -12), new Vector3(-10, 0, 12) })
+            {
+                Solid(c + at + Vector3.up * 3.5f, new Vector3(0.25f, 7, 0.25f), wall).name = "Floodlight pole";
+                Shapes.Box(transform, c + at + Vector3.up * 7.2f, new Vector3(1.2f, 0.4f, 0.6f), Shapes.Hex(0xFFF1C9), glow: 2).name = "Floodlight";
+            }
+        }
+
+        // Stopped under the fuel station's canopy for FuelFor seconds: repaired and the nitro refilled.
+        void TickFuel(float dt)
+        {
+            bool waiting = !OnFoot && UnderCanopy(Car.transform.position) && Mathf.Abs(Car.Speed) < 1
+                && (Car.Condition < VehicleController.MaxCondition || Nitro < 1);
+            fuelTime = waiting ? fuelTime + dt : 0;
+            if (fuelTime < FuelFor) return;
+            fuelTime = 0;
+            Car.Repair();
+            Nitro = 1;
+            Refuels++;
         }
 
         // Parked police cars (a ComfyUI/TripoSR model) in the strip between the outer roads and the wall, 115 to
@@ -765,6 +853,7 @@ namespace PolicePursuit.Gameplay
         {
             Suspect.Target = OnFoot ? Walker.transform : null;
             TickWanted(Time.deltaTime);
+            TickFuel(Time.deltaTime);
             // Roadblocks only while the police are actually after you in your car.
             Block.Tick(Car, Police.gameObject.activeSelf && Police.Target != null && !OnFoot, Time.deltaTime);
             Spikes.Tick(Car, Police.gameObject.activeSelf && Police.Target != null && !OnFoot, Time.deltaTime);

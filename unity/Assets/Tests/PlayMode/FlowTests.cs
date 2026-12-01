@@ -228,6 +228,28 @@ public class FlowTests
         game.ToMenu();
     }
 
+    // The fuel station and Blackwater Prison stand in two blocks: the prison's gate is open, its walls are solid,
+    // and the other buildings are where they were.
+    [UnityTest]
+    public IEnumerator FuelStationAndPrisonStandInTheDistrict()
+    {
+        yield return null;
+        var game = GameManager.Instance;
+        game.ToMenu();
+        game.StartFreeRoam();
+        var world = game.World;
+        yield return null;
+        foreach (var name in new[] { "Canopy", "Fuel pump", "Fuel shop", "Prison wall", "Cell block", "Guard tower", "Floodlight" })
+            Assert.IsNotNull(world.transform.Find(name), name);
+        var gate = world.transform.TransformPoint(PolicePursuit.Gameplay.OpenWorld.PrisonGateAt);
+        Assert.IsFalse(Physics.CheckCapsule(gate + Vector3.up * 0.4f, gate + Vector3.up * 1.6f, 0.35f), "the gate is open");
+        var wall = gate + Vector3.forward * 12;
+        Assert.IsTrue(Physics.CheckCapsule(wall + Vector3.up * 0.4f, wall + Vector3.up * 1.6f, 0.35f), "the wall beside it is solid");
+        var bay = world.transform.TransformPoint(PolicePursuit.Gameplay.OpenWorld.FuelCentre + new Vector3(4, 0, 0));
+        Assert.IsFalse(Physics.CheckBox(bay + Vector3.up * 1.2f, new Vector3(1, 1, 2)), "room for a car beside the pumps");
+        game.ToMenu();
+    }
+
     [UnityTest]
     public IEnumerator MusicFollowsItsOwnSlider()
     {
@@ -2557,6 +2579,16 @@ public class FlowTests
         Assert.Less(Mathf.Abs(car.Speed), 1, "a wrecked car does not drive");
         for (float t = 0; t < 0.5f; t += Time.deltaTime) yield return null;
         Assert.Greater(world.Tyres.SmokePuffs, 0, "smoke from under the bonnet");
+
+        // The fuel station: stopped under its canopy, the car is repaired.
+        car.Place(PolicePursuit.Gameplay.OpenWorld.FuelCentre + new Vector3(4, 0.6f, 0), 0); // beside the pump island
+        yield return new WaitForFixedUpdate();
+        Assert.IsTrue(PolicePursuit.Gameplay.OpenWorld.UnderCanopy(car.transform.position));
+        int refuels = world.Refuels;
+        for (float t = 0; t < PolicePursuit.Gameplay.OpenWorld.FuelFor + 1 && world.Refuels == refuels; t += Time.deltaTime) yield return null;
+        Assert.AreEqual(refuels + 1, world.Refuels, "a stop at the pumps");
+        Assert.AreEqual(PolicePursuit.Gameplay.VehicleController.MaxCondition, car.Condition, "repaired at the fuel station");
+        Assert.IsFalse(car.Wrecked);
 
         world.ResetCar();
         Assert.AreEqual(PolicePursuit.Gameplay.VehicleController.MaxCondition, car.Condition, "a fresh start repairs it");
