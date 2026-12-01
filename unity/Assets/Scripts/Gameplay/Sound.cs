@@ -13,9 +13,10 @@ namespace PolicePursuit.Gameplay
         public const int Rate = 22050;
         public const float MusicSeconds = 8; // four bars at 120 beats a minute
         const float SirenRange = 60f; // metres
+        public const float AlarmRange = 150f; // the prison klaxon fades out this far from the prison
 
         GameManager game;
-        AudioSource engine, siren, skid, ambience, effects, ui;
+        AudioSource engine, siren, skid, ambience, alarm, effects, ui;
         AudioClip crash, coin, whoosh, click, horn, bark, splash, step, radio;
         readonly AudioSource[] music = new AudioSource[3];
 
@@ -79,6 +80,7 @@ namespace PolicePursuit.Gameplay
             siren = Source(Clip("siren", 1f, Siren), true);
             skid = Source(Clip("skid", 1f, Skid()), true);
             ambience = Source(Clip("ambience", 4f, Ambience()), true);
+            alarm = Source(Clip("alarm", 1f, Klaxon), true);
             effects = Source(null, false);
             ui = Source(null, false);
             ui.ignoreListenerPause = true; // buttons on the pause screen still click
@@ -140,6 +142,9 @@ namespace PolicePursuit.Gameplay
             siren.volume = 0.35f * SirenVolume(sirenAt);
             skid.volume = roamDriving && (world.Car.Sliding(0, out _) || world.Car.Sliding(1, out _)) ? 0.3f : 0;
             ambience.volume = world != null ? 0.15f : 0;
+            float alarmAt = world != null && world.AlarmOn
+                ? Vector3.Distance(world.Player.position, world.transform.TransformPoint(OpenWorld.PrisonCentre)) : float.MaxValue;
+            alarm.volume = 0.3f * Mathf.Clamp01(1 - alarmAt / AlarmRange);
             Roam(world);
             int wanted = world != null ? world.Wanted : game.Wanted;
             for (int i = 0; i < music.Length; i++)
@@ -203,6 +208,13 @@ namespace PolicePursuit.Gameplay
         // 750 Hz swinging by 150 Hz once a second (the phase is the integral of that frequency).
         public static float Siren(float t) =>
             0.6f * Mathf.Sin(2 * Mathf.PI * 750 * t + 150 * (1 - Mathf.Cos(2 * Mathf.PI * t)));
+
+        // Prison klaxon: two harsh tones, half a second each (whole cycles in each half, so neither joins clicks).
+        public static float Klaxon(float t)
+        {
+            float hz = t % 1f < 0.5f ? 600 : 800;
+            return 0.45f * Tone(hz, t) + 0.2f * Tone(3 * hz, t);
+        }
 
         // A minor, F, C, G: one chord per two-second bar (root in Hz, semitones to its third).
         static readonly (float root, int third)[] Chords = { (110f, 3), (87.31f, 4), (130.81f, 4), (98f, 4) };

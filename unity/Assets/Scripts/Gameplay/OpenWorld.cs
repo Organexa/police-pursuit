@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 
 namespace PolicePursuit.Gameplay
@@ -126,6 +127,25 @@ namespace PolicePursuit.Gameplay
         public static Vector3 PrisonCentre => BlockCentre(PrisonBlock);
         public const float PrisonWall = 6, PrisonGate = 8;
         public static Vector3 PrisonGateAt => PrisonCentre + Vector3.left * ((Pitch - Road) / 2);
+
+        // Mission 1's alarm: for its first AlarmFor seconds the prison's gate and tower lights flash red (and Sound
+        // plays a klaxon, louder near the prison).
+        public const float AlarmFor = 60, AlarmBlink = 0.4f;
+        public bool AlarmOn => Mission is PrisonBreak && Mission.Elapsed < AlarmFor && Mission.Result == Mission.Outcome.None;
+        public int AlarmBlinks { get; private set; } // times the lights have flashed on, for tests
+        readonly List<(Renderer lamp, Color colour, float glow)> alarmLamps = new List<(Renderer, Color, float)>();
+        int alarmShown; // 0 normal, 1 flashed on, 2 flashed off; repainted only on a change
+
+        void TickAlarm()
+        {
+            int state = !AlarmOn ? 0 : Mathf.Repeat(Mission.Elapsed, AlarmBlink * 2) < AlarmBlink ? 1 : 2;
+            if (state == alarmShown) return;
+            alarmShown = state;
+            if (state == 1) AlarmBlinks++;
+            foreach (var (lamp, colour, glow) in alarmLamps)
+                if (state == 0) Shapes.Paint(lamp, colour, glow);
+                else Shapes.Paint(lamp, state == 1 ? Shapes.Red : Shapes.Hex(0x3A0A0A), state == 1 ? 4 : 0);
+        }
 
         public static Vector3 BlockCentre(Vector2Int b) =>
             new Vector3((b.x - Blocks / 2f + 0.5f) * Pitch, 0, (b.y - Blocks / 2f + 0.5f) * Pitch);
@@ -556,8 +576,12 @@ namespace PolicePursuit.Gameplay
                 Solid(c + new Vector3(-half, PrisonWall / 2, s * (PrisonGate + piece) / 2), new Vector3(0.6f, PrisonWall, piece), wall).name = "Prison wall";
             Solid(c + new Vector3(-half, PrisonWall + 0.5f, 0), new Vector3(0.8f, 1, PrisonGate + 1), wall).name = "Prison gate";
             foreach (float s in new[] { -1f, 1f })
-                Shapes.Box(transform, c + new Vector3(-half - 0.45f, PrisonWall - 0.6f, s * (PrisonGate / 2 + 0.4f)), new Vector3(0.1f, 0.4f, 0.4f),
-                    Shapes.Red, glow: 2).name = "Gate light";
+            {
+                var gateLight = Shapes.Box(transform, c + new Vector3(-half - 0.45f, PrisonWall - 0.6f, s * (PrisonGate / 2 + 0.4f)),
+                    new Vector3(0.1f, 0.4f, 0.4f), Shapes.Red, glow: 2);
+                gateLight.name = "Gate light";
+                alarmLamps.Add((gateLight.GetComponent<Renderer>(), Shapes.Red, 2));
+            }
 
             var cells = Solid(c + new Vector3(8, 5, 2), new Vector3(14, 10, 26), Shapes.Navy);
             cells.name = "Cell block";
@@ -565,7 +589,9 @@ namespace PolicePursuit.Gameplay
             var tower = c + new Vector3(half - 1.5f, 0, half - 1.5f);
             Solid(tower + Vector3.up * 4.5f, new Vector3(1.6f, 9, 1.6f), wall).name = "Guard tower";
             Solid(tower + Vector3.up * 10.25f, new Vector3(4, 2.5f, 4), Shapes.Hex(0x2A2E38)).name = "Guard tower cabin";
-            Shapes.Box(transform, tower + Vector3.up * 10.5f, new Vector3(4.1f, 0.6f, 4.1f), Shapes.Hex(0xFFF1C9), glow: 1.5f).name = "Tower light";
+            var towerLight = Shapes.Box(transform, tower + Vector3.up * 10.5f, new Vector3(4.1f, 0.6f, 4.1f), Shapes.Hex(0xFFF1C9), glow: 1.5f);
+            towerLight.name = "Tower light";
+            alarmLamps.Add((towerLight.GetComponent<Renderer>(), Shapes.Hex(0xFFF1C9), 1.5f));
             foreach (var at in new[] { new Vector3(-10, 0, -12), new Vector3(-10, 0, 12) })
             {
                 Solid(c + at + Vector3.up * 3.5f, new Vector3(0.25f, 7, 0.25f), wall).name = "Floodlight pole";
@@ -854,6 +880,7 @@ namespace PolicePursuit.Gameplay
             Suspect.Target = OnFoot ? Walker.transform : null;
             TickWanted(Time.deltaTime);
             TickFuel(Time.deltaTime);
+            TickAlarm();
             // Roadblocks only while the police are actually after you in your car.
             Block.Tick(Car, Police.gameObject.activeSelf && Police.Target != null && !OnFoot, Time.deltaTime);
             Spikes.Tick(Car, Police.gameObject.activeSelf && Police.Target != null && !OnFoot, Time.deltaTime);

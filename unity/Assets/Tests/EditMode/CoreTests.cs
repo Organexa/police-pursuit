@@ -339,7 +339,7 @@ public class CoreTests
     public void SoundLoopsAndLevels()
     {
         // A loop that ends where it starts has no audible click.
-        foreach (var wave in new Func<float, float>[] { Sound.Engine, Sound.Siren })
+        foreach (var wave in new Func<float, float>[] { Sound.Engine, Sound.Siren, Sound.Klaxon })
         {
             var samples = Sound.Samples(1f, wave);
             Assert.AreEqual(Sound.Rate, samples.Length);

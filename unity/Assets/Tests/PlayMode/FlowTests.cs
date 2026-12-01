@@ -250,6 +250,38 @@ public class FlowTests
         game.ToMenu();
     }
 
+    // Mission 1's alarm: the prison's lights flash and a klaxon sounds near the prison; free roam is quiet.
+    [UnityTest]
+    public IEnumerator PrisonAlarmDuringMissionOne()
+    {
+        yield return null;
+        var game = GameManager.Instance;
+        var alarm = System.Array.Find(game.Sound.GetComponents<AudioSource>(), s => s.clip != null && s.clip.name == "alarm");
+        game.ToMenu();
+        game.StartFreeRoam();
+        var world = game.World;
+        yield return null;
+        yield return null;
+        Assert.IsFalse(world.AlarmOn);
+        Assert.AreEqual(0, alarm.volume, "no alarm in free roam");
+
+        game.StartMission(PolicePursuit.Gameplay.Mission.Role.Prisoner); // in the prison yard
+        world.Police.Target = null;
+        int blinks = world.AlarmBlinks;
+        for (float t = 0; t < 1.5f; t += Time.deltaTime) yield return null;
+        Assert.IsTrue(world.AlarmOn);
+        Assert.GreaterOrEqual(world.AlarmBlinks - blinks, 2, "the lights flash");
+        Assert.Greater(alarm.volume, 0.2f, "loud in the yard");
+
+        world.Car.Place(PolicePursuit.Gameplay.PrisonBreak.Garage + Vector3.up * 0.6f, 0); // 110 m away
+        yield return null;
+        yield return null;
+        Assert.Less(alarm.volume, 0.15f, "fainter far away");
+        game.ToMenu();
+        yield return null;
+        Assert.AreEqual(0, alarm.volume);
+    }
+
     [UnityTest]
     public IEnumerator MusicFollowsItsOwnSlider()
     {
