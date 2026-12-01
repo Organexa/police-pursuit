@@ -739,7 +739,10 @@ public class FlowTests
         Assert.IsTrue(world.Police.gameObject.activeSelf);
         Assert.IsFalse(world.Fleer.gameObject.activeSelf);
         world.Police.Target = null;
+        Assert.Less(Vector3.Distance(world.Car.transform.position, PolicePursuit.Gameplay.PrisonBreak.YardStart), 1, "starts in the prison yard");
         yield return new WaitForSeconds(1);
+        yield return Drive(world.Car, 1, 2);
+        Assert.Less(world.Car.transform.position.x, PolicePursuit.Gameplay.OpenWorld.PrisonGateAt.x - 1, "drives out through the gate");
 
         world.Car.Place(PolicePursuit.Gameplay.PrisonBreak.Garage + Vector3.up * 0.6f, 0);
         for (float t = 0; t < 2 && m.Step == 0; t += Time.deltaTime) yield return null;

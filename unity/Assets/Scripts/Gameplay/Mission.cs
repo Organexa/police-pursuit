@@ -125,7 +125,10 @@ namespace PolicePursuit.Gameplay
         public override string Id => MissionId;
         public const float Limit = 300, Pressure = 4, PressureRange = 25, BailAfter = 90, Near = 8;
         public const int Pay = 500;
-        public static readonly Vector3 FleeSpawn = new Vector3(0, 0.6f, 30); // just ahead of the player
+        // Both sides start at Blackwater Prison (OpenWorld.BuildPrison), just north-east of the centre: the escapee's car
+        // on the road outside its gate, ahead of the police player; the prisoner player in the yard, facing the open gate.
+        public static readonly Vector3 FleeSpawn = new Vector3(0, 0.6f, OpenWorld.PrisonGateAt.z);
+        public static Vector3 YardStart => OpenWorld.PrisonGateAt + new Vector3(5, 0.6f, 0);
         public static readonly Vector3 Garage = new Vector3(2 * OpenWorld.Pitch, 0, 0); // east edge
         public static readonly Vector3 GuardPost = new Vector3(2 * OpenWorld.Pitch, 0, OpenWorld.Pitch);
         public static readonly Vector3 Safehouse = new Vector3(2 * OpenWorld.Pitch, 0, 2 * OpenWorld.Pitch - 6);
@@ -167,6 +170,8 @@ namespace PolicePursuit.Gameplay
                 w.Suspect.gameObject.SetActive(false); // the escapee appears when they bail out
                 return;
             }
+            w.Car.Place(w.transform.TransformPoint(YardStart), 270); // facing west, out of the gate
+            w.SnapCamera();
             w.ShowPad(Garage, 12);
             w.ShowPad(Safehouse, 10);
             w.Suspect.Colour = Color.blue; // the guard
