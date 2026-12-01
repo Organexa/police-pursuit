@@ -30,6 +30,7 @@ namespace PolicePursuit.UI
         GameObject roamHud;
         HoldButton roamLeft, roamRight, gas, brake, handbrake, nitro;
         TMP_Text speedText, bustText, doorText, pausedText;
+        public string AlertLine => bustText.text; // the red line over the middle: handcuffing, pulled over, repairing...
         // Open-world status bars and mini-map (milestone 2).
         public RectTransform HealthFill { get; private set; }
         public RectTransform StaminaFill { get; private set; }
@@ -417,6 +418,7 @@ namespace PolicePursuit.UI
                 : world.Dog.Barking && world.Dog.HoldProgress == 0 ? "THE DOG IS BARKING"
                 : world.Dog.HoldProgress > 0 ? $"THE POLICE DOG HAS YOU {Mathf.RoundToInt(world.Dog.HoldProgress * 100)}%"
                 : world.BustProgress > 0 ? $"PULLING YOU OVER {Mathf.RoundToInt(world.BustProgress * 100)}%"
+                : world.FuelProgress > 0 ? $"REPAIRING {Mathf.RoundToInt(world.FuelProgress * 100)}%"
                 : world.Mission == null && world.Deliveries > 0 ? $"Suspects delivered {world.Deliveries}" // free roam's tally only
                 : world.Mission == null && world.Busts > 0 ? $"Busted {world.Busts}x" : "";
         }
@@ -882,6 +884,7 @@ namespace PolicePursuit.UI
             Mark("Pond", park, Vector2.one * Gameplay.OpenWorld.PondHalf * 2, Gameplay.Shapes.Hex(0x2D7FD1));
             Mark("Canal", new Vector3(0, 0, Gameplay.OpenWorld.CanalZ), new Vector2(blocks * pitch, Gameplay.OpenWorld.CanalHalf * 2), Gameplay.Shapes.Hex(0x2D7FD1));
             Mark("Station", Gameplay.OpenWorld.Station, new Vector2(12, 12), Color.blue);
+            Mark("Fuel station", Gameplay.OpenWorld.FuelCentre, new Vector2(12, 12), Gameplay.Shapes.Hex(0xFFC400)); // amber: repairs
             MapFleer = Box(m, "Escapee", Middle, Vector2.zero, new Vector2(8, 8), Gameplay.Shapes.Hex(0xFF8A00)).rectTransform;
             MapPolice = Box(m, "Police", Middle, Vector2.zero, new Vector2(8, 8), Gameplay.Shapes.Red).rectTransform;
             MapPlayer = Box(m, "You", Middle, Vector2.zero, new Vector2(9, 9), Style.Blue).rectTransform;

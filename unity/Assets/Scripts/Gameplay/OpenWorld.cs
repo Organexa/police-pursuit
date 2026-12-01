@@ -120,6 +120,7 @@ namespace PolicePursuit.Gameplay
             Mathf.Abs(p.x - FuelCentre.x) < CanopyHalfX && Mathf.Abs(p.z - FuelCentre.z) < CanopyHalfZ;
         public int Refuels { get; private set; }
         float fuelTime;
+        public float FuelProgress => fuelTime / FuelFor; // 0..1 while stopped at the pumps, for the HUD
 
         // Blackwater Prison (Mission 1's story) in place of the building north-east of the centre: a walled yard with
         // an open gate onto the road the escape starts on, a cell block, a guard tower and floodlights.

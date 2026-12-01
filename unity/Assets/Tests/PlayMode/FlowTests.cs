@@ -2620,7 +2620,15 @@ public class FlowTests
         yield return new WaitForFixedUpdate();
         Assert.IsTrue(PolicePursuit.Gameplay.OpenWorld.UnderCanopy(car.transform.position));
         int refuels = world.Refuels;
-        for (float t = 0; t < PolicePursuit.Gameplay.OpenWorld.FuelFor + 1 && world.Refuels == refuels; t += Time.deltaTime) yield return null;
+        var hud = Object.FindFirstObjectByType<PolicePursuit.UI.GameUI>();
+        Assert.IsNotNull(GameObject.Find("MiniMap/Fuel station"), "the fuel station is on the mini-map");
+        bool shown = false;
+        for (float t = 0; t < PolicePursuit.Gameplay.OpenWorld.FuelFor + 1 && world.Refuels == refuels; t += Time.deltaTime)
+        {
+            yield return null;
+            shown |= hud.AlertLine.StartsWith("REPAIRING");
+        }
+        Assert.IsTrue(shown, "REPAIRING n% while stopped at the pumps");
         Assert.AreEqual(refuels + 1, world.Refuels, "a stop at the pumps");
         Assert.AreEqual(PolicePursuit.Gameplay.VehicleController.MaxCondition, car.Condition, "repaired at the fuel station");
         Assert.IsFalse(car.Wrecked);
