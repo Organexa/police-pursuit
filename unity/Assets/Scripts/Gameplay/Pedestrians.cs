@@ -23,6 +23,7 @@ namespace PolicePursuit.Gameplay
         public bool Crossing { get; private set; }
         public bool WaitingToCross { get; private set; }
         public bool HoldForSiren { get; set; } // set by Pedestrians while an emergency vehicle is close
+        public float SirenHeardAt { get; set; } = -10; // last check that heard one, for Pedestrians.SirenGrace
         public int Crossings { get; private set; }
         public TrafficLights.Light LightAtStart { get; private set; } // for the road being crossed
         public float RedLeftAtStart { get; private set; }
@@ -210,6 +211,9 @@ namespace PolicePursuit.Gameplay
     public class Pedestrians : MonoBehaviour
     {
         public const float ShotHeard = 30, PoliceNear = 15, FastCar = 10, FastCarNear = 10, SirenHold = 30;
+        // A siren car that dips under CivilTraffic.SirenFrom for a moment (braking at a junction, a bump) still holds
+        // people at the kerb: they wait until no siren has been heard for this long.
+        public const float SirenGrace = 0.6f; // checks run every 0.25 s: two misses in a row are forgiven
         public readonly List<Pedestrian> People = new List<Pedestrian>();
         public Transform PoliceCar { get; set; }
         public VehicleController PlayerCar { get; set; }
@@ -261,8 +265,10 @@ namespace PolicePursuit.Gameplay
             foreach (var p in People)
             {
                 var at = p.transform.position;
-                p.HoldForSiren = (chaser && Vector3.Distance(at, PoliceVehicle.transform.position) < SirenHold)
-                    || (player && Vector3.Distance(at, PlayerCar.transform.position) < SirenHold);
+                if ((chaser && Vector3.Distance(at, PoliceVehicle.transform.position) < SirenHold)
+                    || (player && Vector3.Distance(at, PlayerCar.transform.position) < SirenHold))
+                    p.SirenHeardAt = Time.time;
+                p.HoldForSiren = Time.time - p.SirenHeardAt < SirenGrace;
                 if ((PoliceCar != null && PoliceCar.gameObject.activeInHierarchy && Vector3.Distance(at, PoliceCar.position) < PoliceNear)
                     || (fast && Vector3.Distance(at, PlayerCar.transform.position) < FastCarNear))
                     p.Panic();

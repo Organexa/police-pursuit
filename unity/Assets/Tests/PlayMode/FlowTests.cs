@@ -1434,6 +1434,15 @@ public class FlowTests
         Assert.IsFalse(started, "no crossing while a siren is close");
         Assert.IsTrue(waiting.WaitingToCross, "still waiting, not wandered off");
 
+        // The siren car stops dead for a moment (a bump, braking at the junction): still held.
+        for (float t = 0; t < 0.2f; t += Time.deltaTime)
+        {
+            world.Car.Place(waiting.transform.position + road * 8 + Vector3.up * 0.6f, 0);
+            yield return null;
+        }
+        Assert.IsTrue(waiting.HoldForSiren, "a moment's stop does not release them");
+        Assert.IsFalse(waiting.Crossing);
+
         world.ToggleSiren();
         for (float t = 0; t < 1; t += Time.deltaTime) yield return null;
         Time.timeScale = 1;
