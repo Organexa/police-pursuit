@@ -98,6 +98,11 @@ namespace PolicePursuit.Gameplay
         public int Wanted => Chased ? Core.WantedLevel.ForDuration(ChaseTime) : 0;
         public Helicopter Heli { get; private set; }
         public PoliceDog Dog { get; private set; }
+        // Set by a mission, cleared when the world resets. HeliTarget: the helicopter tracks this car instead of you
+        // (the police side of Mission 3). DogFrom: a dog is let out from here after you while you are on foot, chase or
+        // no chase (the dealer side of Mission 3).
+        public VehicleController HeliTarget { get; set; }
+        public Vector3? DogFrom { get; set; }
         public PrintTrail Footprints { get; private set; } // yours, for a few seconds after wading
         public Weather Sky { get; private set; }
         public Puddles Puddles { get; private set; }
@@ -603,6 +608,8 @@ namespace PolicePursuit.Gameplay
             Footprints.Clear();
             walkerWasWet = false;
             noDogUntil = 0;
+            HeliTarget = null;
+            DogFrom = null;
             Traffic.ResetTraffic();
             bustTime = cuffTime = 0;
         }
@@ -610,13 +617,15 @@ namespace PolicePursuit.Gameplay
         // A dog comes out of the chasing police car when you are on foot close by; it holding you is a bust.
         bool TickDog()
         {
-            bool chasingOnFoot = OnFoot && Chased;
+            bool chasingOnFoot = OnFoot && (Chased || DogFrom.HasValue);
             if (!chasingOnFoot) { if (Dog.gameObject.activeSelf) Dog.Recall(); return false; }
             var car = Police.transform;
             if (Dog.GaveUp) { Dog.Recall(); noDogUntil = Time.time + DogRest; return false; }
+            // Out of the chasing police car beside it, or from the mission's spot.
+            var from = DogFrom.HasValue ? transform.TransformPoint(DogFrom.Value) : car.position - car.right * 2;
             if (!Dog.gameObject.activeSelf && Time.time >= noDogUntil
-                && Vector3.Distance(car.position, Walker.transform.position) < PoliceDog.ReleaseRange)
-                Dog.Release(new Vector3(car.position.x, 0.1f, car.position.z) - car.right * 2, Walker.transform, Melee, Footprints);
+                && Vector3.Distance(from, Walker.transform.position) < PoliceDog.ReleaseRange)
+                Dog.Release(new Vector3(from.x, 0.1f, from.z), Walker.transform, Melee, Footprints);
             if (!Dog.Holding) return false;
             Busts++;
             Counted?.Invoke(Tally.Busted);
@@ -672,7 +681,7 @@ namespace PolicePursuit.Gameplay
 
         void TickHeliDrop(float dt)
         {
-            if (!Heli.gameObject.activeSelf || !Heli.Overhead)
+            if (!Heli.gameObject.activeSelf || !Heli.Overhead || HeliTarget != null) // no strips when it tracks someone else
             {
                 heliOverheadFor = 0;
                 nextHeliDrop = HeliDropFirst;
@@ -698,7 +707,15 @@ namespace PolicePursuit.Gameplay
         void TickWanted(float dt)
         {
             trafficTime = InTraffic() ? trafficTime + dt : 0;
-            if (!Chased) { ChaseTime = loseTime = 0; Heli.Leave(); return; }
+            if (!Chased)
+            {
+                ChaseTime = loseTime = 0;
+                if (HeliTarget == null || !HeliTarget.gameObject.activeInHierarchy) { Heli.Leave(); return; }
+                var target = HeliTarget.transform.position;
+                if (!Heli.gameObject.activeSelf) Heli.Arrive(target);
+                Heli.Tick(target, HeliTarget.Body.linearVelocity, dt, !InTunnel(target));
+                return;
+            }
             ChaseTime += dt;
             bool hidden = Hidden(PoliceDistance, Police.InSight, Heli.InBeam(Player.position), Dog.Barking);
             loseTime = hidden ? loseTime + dt : 0;

@@ -13,6 +13,9 @@ namespace PolicePursuit.Gameplay
 
         public bool Active => cars[0].gameObject.activeSelf;
         public bool Chasing { get; private set; }
+        // Held by a mission across a getaway car's road (Mission 3): no spike strip, it never joins a chase and stays
+        // up until the mission clears it, chase or no chase.
+        public bool Held { get; private set; }
         public event System.Action Spawned;
         // A spike strip goes down this far before the line of cars, across the lane the gap is in: come in on the
         // other side past the strip, then swerve through the gap.
@@ -68,6 +71,7 @@ namespace PolicePursuit.Gameplay
             if (Active)
             {
                 upSince += dt;
+                if (Held) return;
                 if (!chased) { Clear(); return; }
                 if (Chasing) return;
                 var past = Vector3.Dot(player.transform.position - Centre, (PoliceChase.Centre(To) - PoliceChase.Centre(From)).normalized);
@@ -80,7 +84,13 @@ namespace PolicePursuit.Gameplay
             else nextAt = sinceStart + 2; // try again shortly
         }
 
-        public void Spawn(Vector2Int from, Vector2Int to)
+        public void Hold(Vector2Int from, Vector2Int to)
+        {
+            Spawn(from, to, spikes: false);
+            Held = true;
+        }
+
+        public void Spawn(Vector2Int from, Vector2Int to, bool spikes = true)
         {
             From = from;
             To = to;
@@ -98,7 +108,7 @@ namespace PolicePursuit.Gameplay
             }
             upSince = 0;
             nextAt = sinceStart + Every;
-            Spawned?.Invoke();
+            if (spikes) Spawned?.Invoke(); // the strip in front of it
         }
 
         void Join(Transform target)
@@ -123,7 +133,7 @@ namespace PolicePursuit.Gameplay
 
         public void Clear()
         {
-            Chasing = false;
+            Chasing = Held = false;
             for (int i = 0; i < cars.Length; i++)
             {
                 chasers[i].Target = null;

@@ -469,6 +469,10 @@ public class CoreTests
         Assert.IsFalse(Mission.Unlocked(DowntownPursuit.MissionId, none));
         Assert.IsTrue(Mission.Unlocked(DowntownPursuit.MissionId, new System.Collections.Generic.List<string> { "midnight_prison_break_prisoner" }));
         Assert.IsFalse(Mission.Unlocked("no_such_mission", none));
+        Assert.IsFalse(Mission.Unlocked(Handoff.MissionId, new System.Collections.Generic.List<string> { "midnight_prison_break_police" }));
+        Assert.IsTrue(Mission.Unlocked(Handoff.MissionId, new System.Collections.Generic.List<string> { "downtown_pursuit_police" }), "Mission 3 opens after Mission 2");
+        Assert.IsInstanceOf<Handoff>(Mission.Create(Handoff.MissionId, Mission.Role.Prisoner));
+        Assert.AreEqual("Dealer", Mission.Create(Handoff.MissionId, Mission.Role.Police).SideName(Mission.Role.Prisoner));
         var m = Mission.Create(DowntownPursuit.MissionId, Mission.Role.Prisoner, 1, 42);
         Assert.IsInstanceOf<DowntownPursuit>(m);
         Assert.AreEqual("Robber", m.SideName(Mission.Role.Prisoner));
@@ -729,7 +733,7 @@ public class CoreTests
         Assert.AreEqual(0, Career.RankReward(0));
         Assert.AreEqual(200, Career.RankReward(1));
         Assert.AreEqual(1000, Career.RankReward(9));
-        Assert.AreEqual(4, Career.MissionSides);
+        Assert.AreEqual(6, Career.MissionSides, "three missions, two sides each");
     }
 
     [Test]

@@ -9,13 +9,15 @@ namespace PolicePursuit.Gameplay
     // shortcut: text lines instead of voiced dialogue and cutscenes; the checkpoint lives only until the app closes.
     public abstract class Mission
     {
-        public enum Role { Police, Prisoner } // Prisoner: the side running from the police (the robber in Mission 2)
+        public enum Role { Police, Prisoner } // Prisoner: the side running from the police (robber in Mission 2, dealer in 3)
         public enum Outcome { None, Captured, Escaped, Busted, Incapacitated, TimeUp, GotAway }
 
-        public static readonly string[] Ids = { PrisonBreak.MissionId, DowntownPursuit.MissionId }; // in story order
+        public static readonly string[] Ids = { PrisonBreak.MissionId, DowntownPursuit.MissionId, Handoff.MissionId }; // in story order
 
         public static Mission Create(string id, Role side, int from = 0, float startAt = 0) =>
-            id == DowntownPursuit.MissionId ? new DowntownPursuit(side, from, startAt) : (Mission)new PrisonBreak(side, from, startAt);
+            id == DowntownPursuit.MissionId ? new DowntownPursuit(side, from, startAt)
+            : id == Handoff.MissionId ? new Handoff(side, from, startAt)
+            : (Mission)new PrisonBreak(side, from, startAt);
 
         // Each mission after the first opens once the one before it has been won on either side.
         public static bool Unlocked(string id, ICollection<string> won)

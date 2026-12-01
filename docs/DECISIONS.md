@@ -46,6 +46,10 @@ _Last updated: 2026-11-29_
 | 2026-11-29 | Checkpoints let a failed attempt retry from the last stage reached; they are not saved when the app closes. | You chose "Retry from stage" over save and resume. | you |
 | 2026-11-29 | A "Missions" menu lists the missions; each one opens after the one before is won (either side). | You chose the missions list. | you |
 | 2026-11-29 | Mission text is shown as lines on screen; no voice or cutscenes yet. | No voice or animation assets yet. | built |
+| 2026-12-01 | Mission 3 "The Handoff" (police and dealer), built around the systems no mission used yet: the helicopter, roadblocks, the police dog and wet footprints. 5 minutes, 1,000 coins, opens after Mission 2. | Your approval of the design. | you |
+| 2026-12-01 | Police side: stop at the stakeout with the siren off; a siren within 70 m of the meeting point makes the dealer bolt early. The helicopter tracks the dealer's car (30 s to lose them instead of 15 while it is overhead); a held roadblock across its road stops it and the dealer comes out armed. | As designed; reuses Mission 1's fight and Mission 2's chase rules. | you |
+| 2026-12-01 | Dealer side: stop on the meeting point for 5 s; the raid is the open world's own chase; once you lose them, ditch the car at the east bridge and walk to the safehouse with a dog let out 36 m behind you. The park fences (dogs cannot jump them) and the pond are the way to shake it off. | As designed. | you |
+| 2026-12-01 | A mission roadblock is "held": no spike strip (it would catch your own police car), it never joins a chase and stays until the mission clears it. | The free-roam roadblock clears itself when nobody chases you, and its strip is for the player. | built |
 
 ## GUI (master prompt `docs/GUI-MASTER-PROMPT.md`)
 

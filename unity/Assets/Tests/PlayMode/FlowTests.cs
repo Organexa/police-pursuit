@@ -675,6 +675,151 @@ public class FlowTests
         Assert.Contains("downtown_pursuit_prisoner", SaveData.Load(SaveData.DefaultPath).missionsWon);
     }
 
+    // Mission 3, police: a quiet stakeout sets the dealer off, the helicopter tracks their car, a held roadblock stops
+    // it, the dealer comes out armed; arrest and book them. A siren near the meeting point sets them off early.
+    [UnityTest]
+    public IEnumerator HandoffAsPolice()
+    {
+        yield return null;
+        var game = GameManager.Instance;
+        game.ToMenu();
+        var before = SaveData.Load(SaveData.DefaultPath); // the career may pay for the arrest too
+        int coins = GameManager.TotalCoins;
+        game.StartMission(PolicePursuit.Gameplay.Mission.Create(PolicePursuit.Gameplay.Handoff.MissionId,
+            PolicePursuit.Gameplay.Mission.Role.Police));
+        var world = game.World;
+        var m = (PolicePursuit.Gameplay.Handoff)world.Mission;
+        Assert.AreEqual("Stake out the handoff (green), siren off", world.Objective);
+        StringAssert.StartsWith("Dispatch: a handoff by the canal", m.Message);
+        Assert.IsFalse(world.Police.gameObject.activeSelf);
+        Assert.IsTrue(world.Fleer.gameObject.activeSelf && !world.Fleer.enabled, "the dealer's car waits");
+
+        world.Car.Place(PolicePursuit.Gameplay.Handoff.Stakeout + Vector3.up * 0.6f, 180);
+        for (float t = 0; t < 3 && m.Step == 0; t += Time.deltaTime) yield return null;
+        Assert.AreEqual(1, m.Step, "stopping quietly at the stakeout sets the dealer off");
+        Assert.IsFalse(m.Spooked);
+        Assert.AreEqual(1, m.Checkpoint);
+        Assert.AreEqual("Stay on the dealer's car", world.Objective);
+        Assert.AreSame(world.FleerCar, world.HeliTarget, "the helicopter tracks the dealer");
+        yield return null;
+        Assert.IsTrue(world.Heli.gameObject.activeSelf, "and flies in");
+        yield return new WaitForSeconds(2);
+        var fleer = world.FleerCar.transform;
+        Assert.Greater(Vector3.Distance(fleer.position, PolicePursuit.Gameplay.Handoff.Meet), 3, "it drives off");
+
+        bool held = false;
+        for (float t = 0; t < 12 && m.Step == 1; t += Time.deltaTime)
+        {
+            world.Car.Place(fleer.position - fleer.forward * 12 + Vector3.up * 0.3f, fleer.eulerAngles.y); // tailing it
+            if (!held) held = PolicePursuit.Gameplay.Handoff.HoldBlock(world);
+            yield return null;
+        }
+        Assert.IsTrue(held, "a roadblock goes up early on one of its roads");
+        Assert.AreEqual(2, m.Step, "it crashes into the roadblock");
+        Assert.IsFalse(world.Fleer.enabled);
+        Assert.IsNull(world.HeliTarget, "the helicopter's job is done");
+        Assert.AreEqual(PolicePursuit.Gameplay.Suspect.State.Armed, world.Suspect.Now, "the dealer comes out fighting");
+        Assert.IsTrue(world.Block.Held, "the roadblock stays while you deal with them");
+        Assert.IsFalse(world.Spikes.Active, "a held roadblock lays no spikes for your own car");
+
+        world.Suspect.Surrender(); // the fight itself is covered by Mission 1's tests
+        yield return new WaitForSeconds(0.5f);
+        Assert.IsTrue(world.ExitCar());
+        world.Walker.Place(world.Suspect.transform.position + Vector3.forward * 1.2f, 0);
+        for (float t = 0; t < 2.5f && world.Suspect.Now != PolicePursuit.Gameplay.Suspect.State.Cuffed; t += Time.deltaTime)
+        {
+            world.ArrestHeld = true;
+            yield return null;
+        }
+        world.Walker.Place(world.Car.transform.position - world.Car.transform.right * 2, 0);
+        world.Suspect.transform.position = world.Walker.transform.position - Vector3.forward * 1.5f;
+        yield return null;
+        Assert.IsTrue(world.EnterCar());
+        world.Car.Place(PolicePursuit.Gameplay.OpenWorld.Station + Vector3.up * 0.6f, 0);
+        for (float t = 0; t < 3 && game.State != GameState.MissionResult; t += Time.unscaledDeltaTime) yield return null;
+        Assert.AreEqual(PolicePursuit.Gameplay.Mission.Outcome.Captured, m.Result);
+        Assert.AreEqual(coins + PolicePursuit.Gameplay.Handoff.Pay + CareerPaid(before), GameManager.TotalCoins);
+        Assert.Contains("the_handoff_police", SaveData.Load(SaveData.DefaultPath).missionsWon);
+
+        // The siren gives you away: the dealer bolts before you reach the stakeout.
+        game.StartMission(PolicePursuit.Gameplay.Mission.Create(PolicePursuit.Gameplay.Handoff.MissionId,
+            PolicePursuit.Gameplay.Mission.Role.Police));
+        var loud = (PolicePursuit.Gameplay.Handoff)world.Mission;
+        world.Car.Place(PolicePursuit.Gameplay.Handoff.Meet + new Vector3(0, 0.6f, 60), 180); // 60 m off, still moving in
+        Assert.IsTrue(world.ToggleSiren());
+        for (float t = 0; t < 2 && loud.Step == 0; t += Time.deltaTime) yield return null;
+        Assert.AreEqual(1, loud.Step);
+        Assert.IsTrue(loud.Spooked);
+        // Lines queue behind the briefing, a few seconds each.
+        for (float t = 0; t < 3 * PolicePursuit.Gameplay.Mission.LineFor && !loud.Message.Contains("heard your siren"); t += Time.deltaTime) yield return null;
+        StringAssert.Contains("heard your siren", loud.Message);
+        game.StartFreeRoam();
+        Assert.IsNull(world.HeliTarget, "a fresh start clears the helicopter's target");
+        game.ToMenu();
+    }
+
+    // Mission 3, dealer: stop on the meeting point, the raid starts (checkpoint), lose the police, ditch the car at the
+    // canal, then walk to the safehouse with a dog let out after you.
+    [UnityTest]
+    public IEnumerator HandoffAsDealerRetriesFromTheRaid()
+    {
+        yield return null;
+        var game = GameManager.Instance;
+        game.ToMenu();
+        game.StartMission(PolicePursuit.Gameplay.Mission.Create(PolicePursuit.Gameplay.Handoff.MissionId,
+            PolicePursuit.Gameplay.Mission.Role.Prisoner));
+        var world = game.World;
+        var m = (PolicePursuit.Gameplay.Handoff)world.Mission;
+        Assert.AreEqual("Stop at the handoff (green)", world.Objective);
+        Assert.IsFalse(world.Police.gameObject.activeSelf, "nobody is after you before the raid");
+
+        world.Car.Place(PolicePursuit.Gameplay.Handoff.Meet + Vector3.up * 0.6f, 0);
+        yield return new WaitForSeconds(2);
+        Assert.AreEqual(0, m.Step, "the deal takes five seconds");
+        Assert.Greater(m.HoldTime, 1);
+        for (float t = 0; t < 6 && m.Step == 0; t += Time.deltaTime) yield return null;
+        Assert.AreEqual(1, m.Step, "then the raid");
+        Assert.AreEqual(1, m.Checkpoint);
+        Assert.AreEqual("Lose the police", world.Objective);
+        Assert.IsTrue(world.Police.gameObject.activeSelf && world.Police.Target == world.Car.transform, "the police are after you");
+
+        m.End(PolicePursuit.Gameplay.Mission.Outcome.Busted);
+        for (float t = 0; t < 2 && game.State != GameState.MissionResult; t += Time.unscaledDeltaTime) yield return null;
+        Assert.IsNotNull(GameObject.Find("Button From checkpoint"), "a failed raid can go on from there");
+
+        var before = SaveData.Load(SaveData.DefaultPath);
+        int coins = GameManager.TotalCoins;
+        game.StartMission(m.Again(true));
+        var again = (PolicePursuit.Gameplay.Handoff)world.Mission;
+        Assert.AreEqual(1, again.Step, "back at the raid");
+        Assert.Less(Vector3.Distance(world.Car.transform.position, PolicePursuit.Gameplay.Handoff.Meet), 2);
+        Assert.IsTrue(world.Police.gameObject.activeSelf);
+        world.Police.Target = null;
+        yield return null;
+        world.ShakeOff();
+        yield return null;
+        Assert.AreEqual(2, again.Step);
+        Assert.IsFalse(world.Police.gameObject.activeSelf, "they've lost you");
+        Assert.AreEqual("Ditch the car at the canal (green)", world.Objective);
+
+        world.Car.Place(PolicePursuit.Gameplay.Handoff.Ditch + Vector3.up * 0.6f, 0);
+        for (float t = 0; t < 2 && !again.Ditched; t += Time.deltaTime) yield return null;
+        Assert.IsTrue(again.Ditched);
+        Assert.IsTrue(world.OnFoot && world.CarLocked, "the car is left behind");
+        Assert.AreEqual("Walk to the safehouse (green)", world.Objective);
+        for (float t = 0; t < 1 && !world.Dog.gameObject.activeSelf; t += Time.deltaTime) yield return null;
+        Assert.IsTrue(world.Dog.gameObject.activeSelf, "a dog is let out after you, no chase needed");
+
+        world.Walker.Place(PolicePursuit.Gameplay.Handoff.Safehouse, 0);
+        for (float t = 0; t < 2 && game.State != GameState.MissionResult; t += Time.unscaledDeltaTime) yield return null;
+        Assert.AreEqual(PolicePursuit.Gameplay.Mission.Outcome.Escaped, again.Result);
+        Assert.AreEqual(coins + PolicePursuit.Gameplay.Handoff.Pay + CareerPaid(before), GameManager.TotalCoins);
+        Assert.Contains("the_handoff_prisoner", SaveData.Load(SaveData.DefaultPath).missionsWon);
+        game.StartFreeRoam();
+        Assert.IsFalse(world.DogFrom.HasValue, "a fresh start clears the mission's dog");
+        game.ToMenu();
+    }
+
     [UnityTest]
     public IEnumerator MissionsListLocksMissionTwoUntilMissionOneIsWon()
     {

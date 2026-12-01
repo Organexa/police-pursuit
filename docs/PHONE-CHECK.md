@@ -65,5 +65,11 @@ Each round is one sitting of about 10 minutes. Once every box for a ticket is ti
 - [ ] Profile: your Google name (or GUEST), the three columns of totals; ACHIEVEMENTS opens the list.
 - [ ] Play: finish a run, arrest a suspect, lose the police; the totals go up and a pop-up announces a new rank or achievement.
 
+## Round 9 — Mission 3 "The Handoff" (build after `2bef969`)
+- [ ] Missions list: three missions fit above Free roam / Back; The Handoff opens after Downtown Pursuit is won.
+- [ ] Police: stop at the stakeout with the siren off; the dealer bolts; the helicopter flies over their car; a roadblock stops them; the dealer fights; arrest and book them.
+- [ ] Police: try again with the siren on as you approach; the dealer runs before you get there.
+- [ ] Dealer: stop at the bridge for 5 s; the raid starts; lose them; ditch the car at the east bridge; outrun the dog to the safehouse (try the park fence).
+
 ## Everywhere
 - [x] Frame rate feels smooth; buttons are easy to hit and don't overlap; text is readable (buttons re-spaced in `b437033`, checked on the phone 2026-11-28).

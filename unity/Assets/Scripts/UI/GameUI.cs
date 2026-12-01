@@ -293,7 +293,8 @@ namespace PolicePursuit.UI
             for (int i = 0; i < Gameplay.Mission.Ids.Length; i++)
             {
                 string id = Gameplay.Mission.Ids[i];
-                missionButtons.Add(MakeButton(missionList.transform, "", Middle, new Vector2(0, 70 - i * 64), new Vector2(440, 52),
+                // 54 apart: three missions fit between the title and the Free roam / Back row.
+                missionButtons.Add(MakeButton(missionList.transform, "", Middle, new Vector2(0, 84 - i * 54), new Vector2(440, 48),
                     () => OpenMission(id)));
             }
             MakeButton(missionList.transform, "Free roam", Middle, new Vector2(-115, -98), Button, game.StartFreeRoam);
