@@ -210,6 +210,25 @@ public class FlowTests
     }
 
     [UnityTest]
+    public IEnumerator CityAmbienceAndDispatchRadio()
+    {
+        yield return null;
+        var game = GameManager.Instance;
+        var ambience = System.Array.Find(game.Sound.GetComponents<AudioSource>(), s => s.clip != null && s.clip.name == "ambience");
+        game.ToMenu();
+        yield return null;
+        Assert.AreEqual(0, ambience.volume, "quiet in the menu");
+        int radios = game.Sound.Radios;
+        game.StartMission(PolicePursuit.Gameplay.Mission.Role.Police);
+        var m = game.World.Mission;
+        for (float t = 0; t < 5 && string.IsNullOrEmpty(m.Message); t += Time.deltaTime) yield return null;
+        yield return null;
+        Assert.Greater(ambience.volume, 0, "the city hums");
+        Assert.Greater(game.Sound.Radios, radios, "a radio blip with the dispatch line");
+        game.ToMenu();
+    }
+
+    [UnityTest]
     public IEnumerator MusicFollowsItsOwnSlider()
     {
         yield return null;

@@ -15,8 +15,8 @@ namespace PolicePursuit.Gameplay
         const float SirenRange = 60f; // metres
 
         GameManager game;
-        AudioSource engine, siren, skid, effects, ui;
-        AudioClip crash, coin, whoosh, click, horn, bark, splash, step;
+        AudioSource engine, siren, skid, ambience, effects, ui;
+        AudioClip crash, coin, whoosh, click, horn, bark, splash, step, radio;
         readonly AudioSource[] music = new AudioSource[3];
 
         // Layer 0 (bass and kick) always plays; drums join at two stars and the lead at three, only in play
@@ -68,7 +68,9 @@ namespace PolicePursuit.Gameplay
         // Counted for tests: footsteps heard and open-world crashes (hits that cost the car condition).
         public int Steps { get; private set; }
         public int Crashes { get; private set; }
+        public int Radios { get; private set; } // radio blips before mission lines
         float lastCondition = -1, stepDistance;
+        string lastLine;
 
         public void Init(GameManager manager)
         {
@@ -76,6 +78,7 @@ namespace PolicePursuit.Gameplay
             engine = Source(Clip("engine", 1f, Engine), true);
             siren = Source(Clip("siren", 1f, Siren), true);
             skid = Source(Clip("skid", 1f, Skid()), true);
+            ambience = Source(Clip("ambience", 4f, Ambience()), true);
             effects = Source(null, false);
             ui = Source(null, false);
             ui.ignoreListenerPause = true; // buttons on the pause screen still click
@@ -107,6 +110,10 @@ namespace PolicePursuit.Gameplay
             // A soft thud: low tone plus a click of grit, gone in a tenth of a second.
             var grit = new Random(5);
             step = Clip("step", 0.12f, t => (0.6f * Tone(90, t) + 0.4f * (float)(grit.NextDouble() * 2 - 1)) * Mathf.Exp(-40 * t));
+            // Radio key-up: a burst of static, then two short beeps.
+            var hiss = new Random(7);
+            radio = Clip("radio", 0.3f, t => t < 0.1f ? 0.4f * (float)(hiss.NextDouble() * 2 - 1)
+                : (t % 0.1f) < 0.06f ? 0.4f * Tone(1800, t) : 0);
             horn = Clip("horn", 0.45f, t => (Tone(415, t) + Tone(523, t)) * 0.35f * Mathf.Min(1, t * 40, (0.45f - t) * 20));
         }
 
@@ -132,6 +139,7 @@ namespace PolicePursuit.Gameplay
                 sirenAt = world.SirenOn ? 0 : world.Police.gameObject.activeSelf ? world.PoliceDistance : float.MaxValue;
             siren.volume = 0.35f * SirenVolume(sirenAt);
             skid.volume = roamDriving && (world.Car.Sliding(0, out _) || world.Car.Sliding(1, out _)) ? 0.3f : 0;
+            ambience.volume = world != null ? 0.15f : 0;
             Roam(world);
             int wanted = world != null ? world.Wanted : game.Wanted;
             for (int i = 0; i < music.Length; i++)
@@ -141,7 +149,10 @@ namespace PolicePursuit.Gameplay
         // Open world: a crash sound whenever the car loses condition, footsteps while walking on the ground.
         void Roam(OpenWorld world)
         {
-            if (world == null) { lastCondition = -1; stepDistance = 0; return; }
+            if (world == null) { lastCondition = -1; stepDistance = 0; lastLine = null; return; }
+            string line = world.Mission?.Message;
+            if (!string.IsNullOrEmpty(line) && line != lastLine) { effects.PlayOneShot(radio, 0.5f); Radios++; }
+            lastLine = line;
             float condition = world.Car.Condition;
             if (condition < lastCondition) { Hit(); Crashes++; }
             lastCondition = condition;
@@ -251,6 +262,20 @@ namespace PolicePursuit.Gameplay
             var random = new Random(6);
             return t => 0.35f * Mathf.Sin(2 * Mathf.PI * 1100 * t + 3 * Mathf.Sin(2 * Mathf.PI * 7 * t))
                 + 0.15f * (float)(random.NextDouble() * 2 - 1);
+        }
+
+        // City at night: wind (smoothed noise) over a low traffic rumble that swells twice a loop.
+        // shortcut: the noise does not line up at the loop point (a faint seam every 4 s); swap for a recording later.
+        static Func<float, float> Ambience()
+        {
+            var random = new Random(8);
+            float wind = 0;
+            return t =>
+            {
+                wind += 0.02f * ((float)(random.NextDouble() * 2 - 1) - wind);
+                float rumble = Tone(48, t) * (0.6f + 0.4f * Mathf.Sin(2 * Mathf.PI * 0.5f * t));
+                return 4 * wind + 0.25f * rumble;
+            };
         }
 
         static Func<float, float> Whoosh()
