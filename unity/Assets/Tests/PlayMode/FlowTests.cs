@@ -247,6 +247,8 @@ public class FlowTests
         Assert.IsTrue(Physics.CheckCapsule(wall + Vector3.up * 0.4f, wall + Vector3.up * 1.6f, 0.35f), "the wall beside it is solid");
         var bay = world.transform.TransformPoint(PolicePursuit.Gameplay.OpenWorld.FuelCentre + new Vector3(4, 0, 0));
         Assert.IsFalse(Physics.CheckBox(bay + Vector3.up * 1.2f, new Vector3(1, 1, 2)), "room for a car beside the pumps");
+        Assert.IsNotNull(GameObject.Find("MiniMap/Prison"), "the prison is on the mini-map");
+        Assert.IsNotNull(GameObject.Find("MiniMap/Fuel station"));
         game.ToMenu();
     }
 

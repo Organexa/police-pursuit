@@ -882,6 +882,9 @@ namespace PolicePursuit.UI
             float green = pitch - Gameplay.OpenWorld.Road;
             Mark("Park", park, new Vector2(green, green), Gameplay.Shapes.Hex(0x1F6B2E));
             Mark("Pond", park, Vector2.one * Gameplay.OpenWorld.PondHalf * 2, Gameplay.Shapes.Hex(0x2D7FD1));
+            // Blackwater Prison: a grey wall around a dark yard.
+            Mark("Prison", Gameplay.OpenWorld.PrisonCentre, new Vector2(green, green), Gameplay.Shapes.Hex(0x8A8F99));
+            Mark("Prison yard", Gameplay.OpenWorld.PrisonCentre, new Vector2(green - 6, green - 6), Gameplay.Shapes.Hex(0x30343C));
             Mark("Canal", new Vector3(0, 0, Gameplay.OpenWorld.CanalZ), new Vector2(blocks * pitch, Gameplay.OpenWorld.CanalHalf * 2), Gameplay.Shapes.Hex(0x2D7FD1));
             Mark("Station", Gameplay.OpenWorld.Station, new Vector2(12, 12), Color.blue);
             Mark("Fuel station", Gameplay.OpenWorld.FuelCentre, new Vector2(12, 12), Gameplay.Shapes.Hex(0xFFC400)); // amber: repairs
